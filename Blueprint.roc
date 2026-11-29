@@ -20,7 +20,7 @@ config = [
 	# The package, examples and fuzz targets: checked with the host's latest nightly.
 	Environment("package", [Expect(["roc"])]),
 	# Repository scripts run on a fixed compiler so they keep working while the package is broken.
-	Environment("tools", [Extend("package"), Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-11-25-d5a4f1e"))]), RocPackages(["https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst"])]),
+	Environment("tools", [Extend("package"), Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-11-27-f79ae91"))]), RocPackages(["https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst"])]),
 	# Oracle adapters: pandoc is fetched; xmllint and python3 come from the host.
 	Environment("oracle", [Programs([Fetch("pandoc", pandoc)]), Expect(["python3", "xmllint"])]),
 	# The LibreOffice lane: LibreOffice is found through SOFFICE or PATH by the adapter that needs it.
@@ -35,7 +35,7 @@ config = [
 	Shell("default", [Use("dev")]),
 	# Everything a pull request must pass; the shared release workflow runs it too.
 	Task("check", [Use("dev"), Run(["scripts/check_all.roc"])]),
-	Task("fmt", [Use("package"), Run(["roc", "fmt", "--check", "package", "examples", "fuzz", "tests", "playground"])]),
+	Task("fmt", [Use("package"), Run(["roc", "fmt", "--check", "package", "examples", "fuzz", "bench", "tests", "playground"])]),
 	Task("fmt-scripts", [Use("tools"), Run(["roc-stable", "fmt", "--check", "scripts"])]),
 	Task("lint", [Use("tools"), Run(["scripts/lint.roc"])]),
 	Task("scripts-test", [Use("tools"), Run(["roc-stable", "test", "scripts/src/Lint.roc"])]),

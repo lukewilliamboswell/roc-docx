@@ -1,7 +1,7 @@
 #!/usr/bin/env roc-stable
 app [main!] {
 	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
-	roc: "nightly-2026-11-25-d5a4f1e",
+	roc: "nightly-2026-11-27-f79ae91",
 }
 
 import cli.OsStr
@@ -22,7 +22,7 @@ main! = |_args| {
 	stable_tag = Lint.stable_tag(Path.read_utf8!(Path.utf8("Blueprint.roc"))?) ? |_| BlueprintNamesNoStableCompiler
 	var $sources = List.with_capacity(64)
 	var $binaries = List.with_capacity(16)
-	for root in ["package", "examples", "fuzz", "scripts", "docs", "tests"] {
+	for root in ["package", "examples", "fuzz", "bench", "scripts", "docs", "tests"] {
 		for file in files_under!(Path.utf8(root))? {
 			path = Path.display(file)
 			if path.ends_with(".roc") or path.ends_with(".adoc") {

@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Numbering
 import docx.Styles
 import docx.XmlTree
@@ -74,7 +75,7 @@ test! = |input|
 					entries = Zip.extract(fixture.bytes) ?? crash "a fixture is not a ZIP archive"
 					part = entries.find_first(|entry| entry.path == "word/numbering.xml") ?? crash "a fixture has no numbering part"
 					tree = XmlTree.parse(part.content, {}) ?? crash "a fixture's numbering part does not read"
-					{ value: read, stats } = Fuzz.measure!("numbering-read", || Numbering.read(tree))
+					{ value: read, stats } = Star.measure!("numbering-read", || Numbering.read(tree))
 					check_read(stats, part.content.len())
 					if stats.allocs + stats.reallocs > fixture.allocations {
 						crash "a fixture's numbering allocated more than its ceiling"
@@ -278,7 +279,7 @@ Resolved : Try({ format : Numbering.Format, start : [Unset, Start(I32)] }, Numbe
 
 resolve! : Numbering, Styles, [Unset, Instance(U32)], [Unset, Level(U8)] => Resolved
 resolve! = |numbering, styles, instance, level| {
-	{ value, stats } = Fuzz.measure!("numbering-level", || Numbering.level(numbering, styles, { instance, level }))
+	{ value, stats } = Star.measure!("numbering-level", || Numbering.level(numbering, styles, { instance, level }))
 	check_resolve(stats)
 	value.map_ok(|found| { format: found.format, start: found.start })
 }
@@ -289,7 +290,7 @@ agree! : Description => {}
 agree! = |description| {
 	xml = numbering_xml(description)
 	tree = XmlTree.parse(xml.to_utf8(), {}) ?? crash "a generated numbering part does not parse"
-	{ value: read, stats } = Fuzz.measure!("numbering-read", || Numbering.read(tree))
+	{ value: read, stats } = Star.measure!("numbering-read", || Numbering.read(tree))
 	check_read(stats, xml.to_utf8().len())
 	styles = Styles.read(XmlTree.parse(styles_xml(description).to_utf8(), {}) ?? crash "a generated styles part does not parse").styles
 	instances = upto(description.instances.len() + 2)
@@ -384,9 +385,9 @@ table_cost! = |size| {
 	instances = numbers.map(|index| "<w:num w:numId=\"${padded(index)}\"><w:abstractNumId w:val=\"${padded(index)}\"/><w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"1\"/></w:lvlOverride></w:num>")
 	xml = "<w:numbering xmlns:w=\"${w}\">${Str.join_with(definitions, "")}${Str.join_with(instances, "")}</w:numbering>"
 	tree = XmlTree.parse(xml.to_utf8(), {}) ?? crash "a table's numbering part does not parse"
-	{ value: read, stats: read_stats } = Fuzz.measure!("numbering-read", || Numbering.read(tree))
+	{ value: read, stats: read_stats } = Star.measure!("numbering-read", || Numbering.read(tree))
 	check_read(read_stats, xml.to_utf8().len())
-	{ value: _, stats } = Fuzz.measure!("numbering-level", || Numbering.level(read.numbering, Styles.empty, { instance: Instance(size.to_u32_wrap()), level: Level(0) }))
+	{ value: _, stats } = Star.measure!("numbering-level", || Numbering.level(read.numbering, Styles.empty, { instance: Instance(size.to_u32_wrap()), level: Level(0) }))
 	check_resolve(stats)
 	{ read: read_stats.allocs + read_stats.reallocs, requested_bytes: read_stats.requested_bytes, held_bytes: read_stats.peak_live_bytes - read_stats.entry_live_bytes, resolve: stats.allocs + stats.reallocs }
 }
@@ -396,7 +397,7 @@ table_cost! = |size| {
 # part: 4,102 allocations, 194 KB). A level holds its paragraph and run
 # properties whole, so a part of bare levels holds more bytes live for each
 # of its bytes than a real part, which the bound of 64 allows.
-check_read : Fuzz.Stats, U64 -> {}
+check_read : Star.Stats, U64 -> {}
 check_read = |stats, bytes| {
 	if stats.allocs + stats.reallocs > 64 + bytes // 2 {
 		crash "reading numbering allocated more than linearly in the part's bytes"
@@ -407,7 +408,7 @@ check_read = |stats, bytes| {
 	{}
 }
 
-check_resolve : Fuzz.Stats -> {}
+check_resolve : Star.Stats -> {}
 check_resolve = |stats| {
 	if stats.allocs + stats.reallocs > 2 {
 		crash "resolving a numbering reference allocated more than a constant"

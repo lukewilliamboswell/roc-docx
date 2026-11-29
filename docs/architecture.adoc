@@ -247,9 +247,9 @@ Fuzz targets replay these guarantees continuously; the never-crash target is the
 
 Correctness comes first. Performance evidence exists to catch super-linear behaviour that would make the package unusable on real documents, not to meet a target: there are no numeric speed, memory or size goals, and wall-clock time is not measured in CI.
 
-The instrument is allocation behaviour under roc-fuzz, and the control is a *ratchet*: a ceiling asserted in the fuzz target's source that only ever moves down.
+The instrument is allocation behaviour under roc-star, and the control is a *ratchet*: a ceiling asserted in the fuzz target's source that only ever moves down.
 
-* Every public read or write entry point is wrapped in a `Fuzz.measure!` region named after it, inside its fuzz target. The region's `allocs` and `reallocs` count copies and growth; `requested_bytes` exposes quadratic copying that a linear allocation count hides; `peak_live_bytes` is the memory the operation needed.
+* Every public read or write entry point is wrapped in a `Star.measure!` region named after it, inside its fuzz target. The region's `allocs` and `reallocs` count copies and growth; `requested_bytes` exposes quadratic copying that a linear allocation count hides; `peak_live_bytes` is the memory the operation needed.
 * For every generated input the target asserts two linear ceilings: the allocation count and the peak live bytes are each at most a stated linear function of the input size. These are the mechanical form of the linear-cost invariant.
 * Each declared example also carries an exact ceiling equal to its measured count when the ceiling was set. A compiler or a change that allocates less lowers the ceiling deliberately; one that allocates more fails the target, and raising a ceiling requires its cause in the pull request.
 * An operation that iterates the document declares a small and a large example whose ceilings encode the expected ratio, so growth beyond linear fails rather than being observed.

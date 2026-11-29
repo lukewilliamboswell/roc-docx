@@ -63,10 +63,10 @@ Lint :: [].{
 			matching_lines(source, |line| line.contains("roc: \""), "only scripts under scripts/ pin a compiler")
 		}
 
-	## Examples and fuzz targets depend on the package by relative path.
+	## Examples, fuzz targets and benchmarks depend on the package by relative path.
 	relative_package : Source -> List(Violation)
 	relative_package = |source|
-		if (source.path.starts_with("examples/") or source.path.starts_with("fuzz/")) and is_app(source.text) {
+		if (source.path.starts_with("examples/") or source.path.starts_with("fuzz/") or source.path.starts_with("bench/")) and is_app(source.text) {
 			by_url = matching_lines(source, |line| line.contains("roc-docx/releases/download"), "depend on the package by relative path, not a release URL")
 			has_relative = source.text.split_on("\n").any(|line| line.contains("docx: \"../") and line.contains("package/main.roc\""))
 			if has_relative {
@@ -122,7 +122,7 @@ Lint :: [].{
 			} else {
 				[]
 			}
-			if source.text.contains("Fuzz.measure!(") or source.text.contains("Fuzz.expect_allocs_at_most!(") {
+			if source.text.contains("Star.measure!(") or source.text.contains("Star.expect_allocs_at_most!(") {
 				examples
 			} else {
 				List.append(examples, { path: source.path, line: 1, message: "a fuzz target measures allocations or asserts a ceiling" })
@@ -599,7 +599,7 @@ expect {
 ## Fuzz targets declare examples and measure or ratchet allocations.
 expect {
 	bare = { path: "fuzz/ExampleTarget.roc", text: "examples: [],\n" }
-	measured = { path: "fuzz/ExampleTarget.roc", text: "examples: [a],\nFuzz.measure!(\"r\", || x)\n" }
+	measured = { path: "fuzz/ExampleTarget.roc", text: "examples: [a],\nStar.measure!(\"r\", || x)\n" }
 	Lint.fuzz_target_shape(bare).len() == 2 and Lint.fuzz_target_shape(measured) == []
 }
 
@@ -632,7 +632,7 @@ is_fuzz_target = |path| path.starts_with("fuzz/") and path.ends_with("Target.roc
 # Match a target module's import to its entry in the suite list.
 includes_target : Str, Str -> Bool
 includes_target = |text, name| {
-	match text.split_first("Fuzz.suite([") {
+	match text.split_first("Star.suite([") {
 		Ok({ before: header_text, after }) if header_text.split_on("\n").contains("import ${name}") => {
 			members = match after.split_first("])") {
 				Ok({ before, .. }) => before
@@ -658,8 +658,8 @@ expect {
 expect {
 	header = "app [target] {}\n"
 	sources = [
-		{ path: "fuzz/one_suite.roc", text: header.concat("import ListedTarget\nimport MissingTarget\nimport OtherSpec\nimport ValidTarget\nimport ValidSpec\ntarget = Fuzz.suite([ListedTarget.target, OtherTarget.target, ValidTarget.target])") },
-		{ path: "fuzz/two_suite.roc", text: header.concat("import OtherTarget\nimport ListedTarget\ntarget = Fuzz.suite([OtherTarget.target, ListedTarget.target])") },
+		{ path: "fuzz/one_suite.roc", text: header.concat("import ListedTarget\nimport MissingTarget\nimport OtherSpec\nimport ValidTarget\nimport ValidSpec\ntarget = Star.suite([ListedTarget.target, OtherTarget.target, ValidTarget.target])") },
+		{ path: "fuzz/two_suite.roc", text: header.concat("import OtherTarget\nimport ListedTarget\ntarget = Star.suite([OtherTarget.target, ListedTarget.target])") },
 		{ path: "fuzz/ListedTarget.roc", text: "" },
 		{ path: "fuzz/MissingTarget.roc", text: "" },
 		{ path: "fuzz/OtherTarget.roc", text: "" },

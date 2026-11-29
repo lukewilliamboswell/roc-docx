@@ -2,7 +2,7 @@ import docx.Comments
 import docx.Docx
 import docx.Document
 import docx.Opc
-import fuzz.Model
+import star.Model
 import CommentValueIds
 
 CommentAnchorsSpec := [].{}
@@ -60,8 +60,8 @@ start_bytes = {
 	Opc.to_bytes(graph, |_| Bytes(xml.to_utf8())) ?? crash "the comment model's document did not package"
 }
 
-actions : World -> List(Action)
-actions = |{ reference, .. }| {
+enabled : World -> List(Action)
+enabled = |{ reference, .. }| {
 	entries = reference.entries
 	var $next = [SplitCharacter, Reply(entries.len()), Resolve(entries.len()), Remove(entries.len())]
 	if reference.made < 3 {
@@ -251,7 +251,7 @@ renumbered_thread = "removing an earlier comment renumbers a surviving reply and
 machine : Model.Machine(World, Action)
 machine = {
 	init: { document: (Docx.parse(start_bytes) ?? crash "the comment model document did not parse").document, reference: { made: 0, entries: [] }, issue: None },
-	actions,
+	enabled,
 	step,
 	rules: [
 		Model.always("the edit returns the next id or the exact error", |world| world.issue != EditResult),
@@ -264,9 +264,9 @@ machine = {
 				_ => Bool.False
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"resolving from a reply marks its ancestors",
-			|{ before, action, after }| match action {
+			|{ before, event: action, after }| match action {
 				Resolve(id) =>
 					match before.reference.entries.get(id) {
 						Ok(entry) => entry.path.len() == 3 and before.reference.entries.any(|one| !one.resolved) and after.reference.entries.all(|one| one.resolved)
@@ -275,21 +275,21 @@ machine = {
 				_ => Bool.False
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"removing a reply prunes a grandchild and keeps the root",
-			|{ before, action, after }| match action {
+			|{ before, event: action, after }| match action {
 				Remove(id) => id == 1 and before.reference.entries.any(|entry| entry.path.len() == 3) and after.reference.entries.len() == 1
 				_ => Bool.False
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			renumbered_thread,
-			|{ before, action, after }| match (action, before.reference.entries, after.reference.entries) {
+			|{ before, event: action, after }| match (action, before.reference.entries, after.reference.entries) {
 				(Remove(0), [_, root, reply], [_, _]) => root.path.len() == 1 and reply.path.len() == 2 and root.path.first() == reply.path.first()
 				_ => Bool.False
 			},
 		),
-		Model.sometimes_step("a later edit reuses a vacated id", |{ before, action: _, after }| before.reference.made > before.reference.entries.len() and after.reference.made > before.reference.made),
+		Model.step_sometimes("a later edit reuses a vacated id", |{ before, event: _, after }| before.reference.made > before.reference.entries.len() and after.reference.made > before.reference.made),
 	],
 }
 

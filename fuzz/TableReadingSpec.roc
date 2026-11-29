@@ -1,4 +1,4 @@
-import fuzz.Solve
+import star.Solve
 import docx.Docx
 import docx.Document
 import docx.Lenient

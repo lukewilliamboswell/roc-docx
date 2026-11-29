@@ -2,7 +2,7 @@ import docx.Docx
 import docx.Document
 import docx.Opc
 import docx.Snapshot
-import fuzz.Model
+import star.Model
 
 FieldHistories := [].{}
 
@@ -19,8 +19,8 @@ State : [
 	Reopened({ placement : Placement, layout : Layout, document : Document }),
 ]
 
-actions : State -> List(Action)
-actions = |state| match state {
+enabled : State -> List(Action)
+enabled = |state| match state {
 	ChoosePlacement => [Place(Instruction), Place(Result)]
 	ChooseLayout(_) => [LayOut(Together), LayOut(Paragraphs), LayOut(ContentControl), LayOut(Simple), LayOut(SimpleWithRevisions)]
 	Read(_) => [Reopen]
@@ -124,7 +124,7 @@ expect {
 	report = Model.explore(
 		{
 			init: ChoosePlacement,
-			actions,
+			enabled,
 			step,
 			rules: [
 				Model.always(
@@ -347,7 +347,7 @@ expect {
 	report = Model.explore(
 		{
 			init: Unplaced,
-			actions: mark_actions,
+			enabled: mark_actions,
 			step: |state, action| match (state, action) {
 				(Unplaced, Move(placement)) => Moved({ placement, document: marked_document(placement) })
 				(Moved({ placement, document }), Reopen) => {

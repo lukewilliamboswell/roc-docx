@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Limits
 import docx.Opc
 import zip.Zip
@@ -55,8 +56,8 @@ test! = |bytes| {
 
 check_write! : [Small, Large, Generated], Opc.Graph, (Str -> Opc.Content), [Copied(Opc.Package), Generated(List(U8))], Opc.Compression => Fuzz.Outcome
 check_write! = |example, graph, content_for, source, level| {
-	{ value: streamed, stats } = Fuzz.measure!("opc-writer", || stream_length(graph, content_for))
-	{ value: first, stats: buffered_stats } = Fuzz.measure!("opc-to-bytes", || Opc.to_bytes(graph, content_for))
+	{ value: streamed, stats } = Star.measure!("opc-writer", || stream_length(graph, content_for))
+	{ value: first, stats: buffered_stats } = Star.measure!("opc-to-bytes", || Opc.to_bytes(graph, content_for))
 	parts = graph.parts.len()
 	if stats.allocs + stats.reallocs > allocation_ceiling(Writer, example, parts) {
 		crash "writing chunk by chunk allocated more than its ceiling"
@@ -71,7 +72,7 @@ check_write! = |example, graph, content_for, source, level| {
 	if example == Large {
 		small = Opc.open(small_package(), limits) ?? crash "the small package does not open"
 		small_graph = Opc.graph(small) ?? crash "the small package has no part graph"
-		{ value: _, stats: small_stats } = Fuzz.measure!("opc-writer", || stream_length(small_graph, |_| Copied(small)))
+		{ value: _, stats: small_stats } = Star.measure!("opc-writer", || stream_length(small_graph, |_| Copied(small)))
 		if stats.allocs + stats.reallocs > small_stats.allocs + small_stats.reallocs + 12 * copied_part_allocations {
 			crash "the large package cost more than the small one and its further parts"
 		}

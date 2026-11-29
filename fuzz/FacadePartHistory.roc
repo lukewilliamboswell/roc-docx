@@ -1,7 +1,7 @@
 import docx.Docx
 import docx.Document
 import docx.Opc
-import fuzz.Model
+import star.Model
 
 FacadePartHistory := [].{}
 
@@ -85,8 +85,8 @@ comments_of = |document| Docx.comments(document).comments.map(
 	},
 )
 
-actions : World -> List(Action)
-actions = |world| [Track, OddAndEven, Comment, Reopen].drop_if(|choice| world.history.contains(choice))
+enabled : World -> List(Action)
+enabled = |world| [Track, OddAndEven, Comment, Reopen].drop_if(|choice| world.history.contains(choice))
 
 step : Occupied, World, Action -> World
 step = |occupied, before, action| {
@@ -124,7 +124,7 @@ check = |occupied| {
 	report = Model.explore(
 		{
 			init: initial,
-			actions,
+			enabled,
 			step: |world, action| step(occupied, world, action),
 			rules: [
 				Model.always("settings and comment edits apply without changing opaque part ownership", matches),

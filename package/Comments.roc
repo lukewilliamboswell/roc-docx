@@ -466,12 +466,18 @@ Comments :: [].{
 # boundary inside a character.
 Marking : { at : U64, joining : Bool, place : U64, start : U64, end : U64, started : Bool, ended : Bool, refer : Bool, problem : [Fine, Boundary(U64)], phase : FieldPhase }
 
+# The blocks with the range's boundaries they hold. Once its end is placed,
+# the blocks after it hold none and are kept as they are.
 mark_blocks : List(Document.Block), Marking -> { blocks : List(Document.Block), state : Marking }
 mark_blocks = |blocks, state| {
 	var $state = state
 	var $out = List.with_capacity(blocks.len())
 	for block in blocks {
 		match block {
+			_ if $state.ended => {
+				$out = List.append($out, block)
+			}
+
 			Paragraph(paragraph) => {
 				marked = mark_paragraph(paragraph, $state)
 				$out = List.append($out, Paragraph(marked.paragraph))

@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Docx
 import docx.Document
 import docx.Opc
@@ -63,7 +64,7 @@ generator = Fuzz.bytes
 round_trip! : List(U8) => { allocations : U64, requested_bytes : U64, held_bytes : U64 }
 round_trip! = |program| {
 	content = body(program)
-	{ value: result, stats } = Fuzz.measure!("wml-write-document", || WmlWrite.document(shell, content, context))
+	{ value: result, stats } = Star.measure!("wml-write-document", || WmlWrite.document(shell, content, context))
 	written = result ?? crash "a generated body did not write"
 	check_linear(stats, size(written.tree))
 	main = XmlTree.render(written.tree) ?? crash "a written body did not render"
@@ -104,7 +105,7 @@ check_chunks! = |program, document, written, nodes| {
 	options : Docx.WriteOptions
 	options = { compression: pick([Fastest, Balanced, Smallest], program.first().map_ok(|byte| byte.to_u64()) ?? 0, Balanced) }
 	whole = Docx.to_bytes_with(document, options) ?? crash "a read document did not write with options"
-	{ value: streamed, stats } = Fuzz.measure!("docx-to-chunks", || streamed_length(document, options))
+	{ value: streamed, stats } = Star.measure!("docx-to-chunks", || streamed_length(document, options))
 	if streamed != Ok(whole.len()) or concatenated(document, options) != Ok(whole) {
 		crash "the chunks are not the bytes of to_bytes_with"
 	}
@@ -186,7 +187,7 @@ chunk_memory_ceiling = |nodes| 589_824 + 2_560 * nodes
 # Writing allocates at most linearly in the written tree's nodes and
 # attributes, and the bytes it holds live beyond the body grow at most
 # linearly.
-check_linear : Fuzz.Stats, U64 -> {}
+check_linear : Star.Stats, U64 -> {}
 check_linear = |stats, nodes| {
 	if stats.allocs + stats.reallocs > linear_allocation_ceiling(nodes) {
 		crash "writing allocated more than linearly in the written tree's nodes"

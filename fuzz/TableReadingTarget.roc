@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Document
 import docx.WmlRead
 import docx.XmlTree
@@ -54,7 +55,7 @@ WrittenCell : { text : Str, span : U64, merge : [Unset, Restart, Continue], nest
 agree! : Written => { allocations : U64, requested_bytes : U64, held_bytes : U64 }
 agree! = |written| {
 	tree = XmlTree.parse(written.xml.to_utf8(), {}) ?? crash "a written table is not XML"
-	{ value: read, stats } = Fuzz.measure!("wml-read-body", || WmlRead.read_body(tree, { relationships: [], footnotes: [], endnotes: [], comments: [] }))
+	{ value: read, stats } = Star.measure!("wml-read-body", || WmlRead.read_body(tree, { relationships: [], footnotes: [], endnotes: [], comments: [] }))
 	check_linear(stats, size(tree))
 	table = match read.blocks {
 		[Table(only)] => only
@@ -100,7 +101,7 @@ columns = |count| if (count == 0) Unset else Columns(count)
 
 # Reading allocates at most linearly in the tree's nodes and attributes,
 # and the bytes it holds live beyond the tree grow at most linearly.
-check_linear : Fuzz.Stats, U64 -> {}
+check_linear : Star.Stats, U64 -> {}
 check_linear = |stats, nodes| {
 	if stats.allocs + stats.reallocs > linear_allocation_ceiling(nodes) {
 		crash "reading allocated more than linearly in the tree's nodes"

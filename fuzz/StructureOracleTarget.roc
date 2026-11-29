@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Build
 import docx.Docx
 import parser.XmlNs
@@ -111,11 +112,11 @@ test! = |input| {
 }
 
 # Write what a document reads to, and check the written bytes, measured.
-check! : List(U8) => { stats : Fuzz.Stats, size : U64 }
+check! : List(U8) => { stats : Star.Stats, size : U64 }
 check! = |source| {
 	parsed = Docx.parse(source) ?? crash "a generated package or a fixture did not parse"
 	written = Docx.to_bytes(parsed.document) ?? crash "a parsed document did not write"
-	{ value: checked, stats } = Fuzz.measure!("structure-check", || check(written))
+	{ value: checked, stats } = Star.measure!("structure-check", || check(written))
 	match checked {
 		Ok({}) => { stats, size: written.len() + inflated(written) }
 		Err(problem) => crash "written bytes break a structural rule: ${problem}"
@@ -123,7 +124,7 @@ check! = |source| {
 }
 
 # The most a measured operation held live beyond what was live at its entry.
-held : Fuzz.Stats -> U64
+held : Star.Stats -> U64
 held = |stats| stats.peak_live_bytes - stats.entry_live_bytes
 
 Input : [Generated(List(U8)), Fixture(U64), New, Built, Paged]

@@ -87,6 +87,9 @@ blueprint tasks          # each check on its own, and the fixture and release ta
 | fuzz-smoke
 | Every fuzz suite builds and its bounded specifications pass. Each member runs its declared examples, checks allocation ceilings, and explores for up to one second
 
+| bench-inventory
+| The benchmark suite starts and lists its workloads without running measurements
+
 | fixtures-check
 | Committed pandoc fixtures match regeneration and every fixture has provenance
 
@@ -278,7 +281,7 @@ that occupies the usual name.
 
 Name each property module for its target, such as
 `fuzz/MceProcessingTarget.roc`, and register it in the applicable
-`Fuzz.suite`. The `container`, `reading`,
+`Star.suite`. The `container`, `reading`,
 `writing`, and `review` suites compile their members together. A member
 keeps its own generator, declared examples, corpus, and allocation ceilings.
 Put deterministic checks in the matching specification module, such as
@@ -293,7 +296,7 @@ same decisions and existing evidence covers the remaining contract.
 == Performance ratchets
 
 There are no speed targets. Each fuzz target wraps every public entry point it
-tests in a `Fuzz.measure!` region named after it, such as `opc-open` or
+tests in a `Star.measure!` region named after it, such as `opc-open` or
 `xml-tree-parse`, and asserts ceilings on its allocation count and peak live
 bytes: linear ceilings for every generated input and exact ceilings for its
 declared examples. An operation that iterates a document also declares a small
@@ -348,6 +351,54 @@ that extra work to produce it is visible in the comparison. If timing
 varies enough to obscure a small difference, interleave runs of the same
 executable to estimate measurement noise. Retired instruction counts can
 also show whether a change adds work on the same input.
+
+=== Benchmark workloads
+
+The ratchets bound what one input costs. To see how a cost grows with a
+document, and where the time goes, `bench/workloads.roc` measures the
+package's operations as
+https://github.com/lukewilliamboswell/roc-star[roc-star] `Bench` workloads,
+each at five sizes that double:
+
+[cols="1,2",options="header"]
+|===
+|Workload |What grows
+|`write paragraphs`, `write runs` |Paragraphs in the body, or runs in one paragraph, written by `Docx.to_bytes`
+|`write table rows`, `write table columns` |Rows of a four-column table, or columns of a four-row table
+|`write escaped text` |Bytes of one run, a fifth of them characters XML escapes
+|`render body` |Paragraphs written and rendered as the main document part's XML, without the package
+|`package one part` |Bytes of one part compressed and packaged by `Opc.to_bytes`
+|`add footnotes` |Footnotes added one at a time by `Build.footnote`
+|`add a comment`, `replace text tracked` |Paragraphs of the document one comment or one tracked replacement is made in
+|`comment every paragraph` |Paragraphs, each given a comment by its own `Docx.add_comment`
+|`accept all changes` |Paragraphs, each with a tracked insertion and deletion, accepted by `Docx.accept_all`
+|`parse paragraphs` |Paragraphs of the document `Docx.parse` reads
+|===
+
+Two scenarios write and read a quarterly report with a header, footer,
+footnote, list and table. `bench/Samples.roc` builds every document from the
+package's constructors, outside the measurement.
+
+The suite uses the same pinned roc-star release as the fuzz suites. Build it
+with debug information and without `--fuzz`. Use a fresh output path each time.
+
+[source,sh]
+----
+mkdir -p .roc-docx/bench
+roc build --debug bench/workloads.roc --output=.roc-docx/bench/workloads-01
+.roc-docx/bench/workloads-01 bench --output=.roc-docx/bench/report
+.roc-docx/bench/workloads-01 bench "add a comment" --sizes=512,1024,2048,4096,8192 --output=.roc-docx/bench/report
+----
+
+`bench` prints each case's instructions, time and allocations, the fitted
+growth of each, and the functions that carry it; `--agent` prints the same as
+one Markdown report and compares it with the previous run in the same output
+directory. Compare instruction and allocation counts across changes; time
+varies with the machine's load. Every operation but `comment every paragraph`
+is linear in its size: each comment rewrites the body, so commenting on every
+paragraph in turn is quadratic in the paragraphs. Most of a small document's
+cost is fixed: the parts of the default document kit, each rendered and
+compressed.
 
 == Fixtures and oracles
 

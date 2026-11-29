@@ -2,7 +2,7 @@ import docx.Docx
 import docx.Document
 import docx.Opc
 import docx.XmlTree
-import fuzz.Model
+import star.Model
 
 CorePropertyHistory := [].{}
 
@@ -128,8 +128,8 @@ wire_matches = |source, { history, .. }, bytes| {
 		and (source == Imported or Opc.part_bytes(container, "/DocProps/Core2.xml") == Ok([22, 1]))
 }
 
-actions : World -> List(Action)
-actions = |world| [Title, Describe, Refuse, Reopen].drop_if(|choice| world.history.contains(choice))
+enabled : World -> List(Action)
+enabled = |world| [Title, Describe, Refuse, Reopen].drop_if(|choice| world.history.contains(choice))
 
 step : Source, World, Action -> World
 step = |source, before, action| {
@@ -158,7 +158,7 @@ check_history = |source| {
 	report = Model.explore(
 		{
 			init: initial,
-			actions,
+			enabled,
 			step: |world, action| step(source, world, action),
 			rules: [
 				Model.always("partial edits keep every unrelated property intact", |world| expected_properties(source, world)),

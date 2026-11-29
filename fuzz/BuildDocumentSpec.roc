@@ -2,8 +2,8 @@ import docx.Build
 import docx.Docx
 import docx.Document
 import docx.Opc
-import fuzz.Model
-import fuzz.Solve
+import star.Model
+import star.Solve
 import NoteOwnership
 
 BuildDocumentSpec := [].{}
@@ -29,8 +29,8 @@ Key := { reference : Reference, body : List(Document.Block), parts : List(Docume
 	to_hash = |{ reference, .. }, hasher| reference.to_hash(hasher)
 }
 
-actions : World -> List(Action)
-actions = |{ reference, .. }| {
+enabled : World -> List(Action)
+enabled = |{ reference, .. }| {
 	writes = if reference.writes < 3 {
 		List.join([Header, Footer].map(|region| [Default, Even, First].map(|page| Put({ region, page }))))
 	} else {
@@ -115,7 +115,7 @@ matches = |document, reference| {
 }
 
 reuses_part : Model.Transition(World, Action) -> Bool
-reuses_part = |{ before, action, after }| match action {
+reuses_part = |{ before, event: action, after }| match action {
 	Put(slot) => {
 		old = Docx.sections(before.document).last().map_ok(|section| part_for(section, slot))
 		match old {
@@ -135,29 +135,29 @@ machine = {
 		document: Docx.new_document({}) ?? crash "the header model document could not be built",
 		reference: { sections: [[]], writes: 0, different_odd_and_even: Bool.False },
 	},
-	actions,
+	enabled,
 	step,
 	rules: [
 		Model.always("each section has exactly its own headers, footers and title-page setting", |world| matches(world.document, world.reference)),
-		Model.always_step("editing the same role and page reuses its part", reuses_part),
-		Model.sometimes_step(split_with_both, |{ before, action, after: _ }| action == NewSection and has_page(before.reference.sections.last() ?? [], First) and before.reference.different_odd_and_even),
-		Model.sometimes_step(
+		Model.step_always("editing the same role and page reuses its part", reuses_part),
+		Model.step_sometimes(split_with_both, |{ before, event: action, after: _ }| action == NewSection and has_page(before.reference.sections.last() ?? [], First) and before.reference.different_odd_and_even),
+		Model.step_sometimes(
 			"a first-page region survives an even-page edit in the same section",
-			|{ before, action, after: _ }| match action {
+			|{ before, event: action, after: _ }| match action {
 				Put({ page: Even, .. }) => has_page(before.reference.sections.last() ?? [], First)
 				_ => Bool.False
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"an even-page edit re-enables different pages after they were disabled",
-			|{ before, action, after }| match action {
+			|{ before, event: action, after }| match action {
 				Put({ page: Even, .. }) => !before.reference.different_odd_and_even and before.reference.sections.any(|one| has_page(one, Even)) and after.reference.different_odd_and_even
 				_ => Bool.False
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"a first-page region is replaced",
-			|{ before, action, after: _ }| match action {
+			|{ before, event: action, after: _ }| match action {
 				Put(slot) => slot.page == First and (before.reference.sections.last() ?? []).any(|entry| entry.slot == slot)
 				_ => Bool.False
 			},
