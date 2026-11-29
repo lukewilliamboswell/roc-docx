@@ -24,7 +24,7 @@ checks : List({ name : Str, argv : List(Str) })
 checks = [
 	# The schema oracle's standards corpus, verified against the ledger.
 	{ name: "oracle-provision", argv: ["python3", "-I", "oracle/provision.py"] },
-	{ name: "fmt", argv: ["roc", "fmt", "--check", "package", "examples", "fuzz", "tests", "playground"] },
+	{ name: "fmt", argv: ["roc", "fmt", "--check", "package", "examples", "fuzz", "bench", "tests", "playground"] },
 	{ name: "fmt-scripts", argv: ["roc-stable", "fmt", "--check", "scripts"] },
 	# The mechanical checks in scripts/src/Lint.roc, and that module's own expects.
 	{ name: "lint", argv: ["scripts/lint.roc"] },

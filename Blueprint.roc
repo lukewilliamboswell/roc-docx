@@ -35,7 +35,7 @@ config = [
 	Shell("default", [Use("dev")]),
 	# Everything a pull request must pass; the shared release workflow runs it too.
 	Task("check", [Use("dev"), Run(["scripts/check_all.roc"])]),
-	Task("fmt", [Use("package"), Run(["roc", "fmt", "--check", "package", "examples", "fuzz", "tests", "playground"])]),
+	Task("fmt", [Use("package"), Run(["roc", "fmt", "--check", "package", "examples", "fuzz", "bench", "tests", "playground"])]),
 	Task("fmt-scripts", [Use("tools"), Run(["roc-stable", "fmt", "--check", "scripts"])]),
 	Task("lint", [Use("tools"), Run(["scripts/lint.roc"])]),
 	Task("scripts-test", [Use("tools"), Run(["roc-stable", "test", "scripts/src/Lint.roc"])]),
