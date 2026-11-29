@@ -1486,7 +1486,7 @@ sectioned = |{}| {
 			{ id: "rId1", kind: Opc.officedocument_relationship, target: "/word/document.xml", mode: Internal },
 			{ id: "rId2", kind: core_properties_relationship, target: "/docProps/core.xml", mode: Internal },
 			{ id: "rId3", kind: extended_properties_relationship, target: "/docProps/app.xml", mode: Internal },
-			{ id: "rId4", kind: custom_properties_relationship, target: "/docProps/custom.xml", mode: Internal },
+			{ id: "rId4", kind: "${relationships}/custom-properties", target: "/docProps/custom.xml", mode: Internal },
 		],
 		parts: [
 			{

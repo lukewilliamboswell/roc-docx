@@ -87,6 +87,9 @@ blueprint tasks          # each check on its own, and the fixture and release ta
 | fuzz-smoke
 | Every fuzz suite builds and its bounded specifications pass. Each member runs its declared examples, checks allocation ceilings, and explores for up to one second
 
+| bench-inventory
+| The benchmark suite starts and lists its workloads without running measurements
+
 | fixtures-check
 | Committed pandoc fixtures match regeneration and every fixture has provenance
 
@@ -376,9 +379,8 @@ Two scenarios write and read a quarterly report with a header, footer,
 footnote, list and table. `bench/Samples.roc` builds every document from the
 package's constructors, outside the measurement.
 
-The suite builds against a roc-star checkout beside this repository, at
-`../roc-fuzz`. Build it without `--fuzz` and with debug information, to a
-fresh output path each time:
+The suite uses the same pinned roc-star release as the fuzz suites. Build it
+with debug information and without `--fuzz`. Use a fresh output path each time.
 
 [source,sh]
 ----

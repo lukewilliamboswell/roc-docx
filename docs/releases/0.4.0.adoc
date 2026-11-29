@@ -1,0 +1,24 @@
+= roc-docx 0.4.0
+
+Adding a comment now leaves blocks after the end of its range in place.
+This reduces the cost of commenting near the beginning of a long document
+while preserving the comment's anchors and document content.
+
+The contributor tooling uses roc-star 0.9.0-rc1 for the fuzz suites and
+includes workloads for measuring document reading, writing and editing.
+
+== Upgrade an application
+
+Use the package URL for this release. The command-line examples use
+basic-cli 0.28.1.
+
+[source,roc]
+----
+app [main!] {
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
+	docx: "{package-url}",
+}
+----
+
+The package, examples and repository scripts use Roc
+`nightly-2026-11-27-f79ae91` for release verification.

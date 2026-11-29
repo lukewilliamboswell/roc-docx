@@ -1,7 +1,7 @@
 #!/usr/bin/env roc-stable
 app [main!] {
 	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
-	roc: "nightly-2026-11-25-d5a4f1e",
+	roc: "nightly-2026-11-27-f79ae91",
 }
 
 import cli.Cmd
@@ -41,6 +41,8 @@ checks = [
 	{ name: "examples", argv: ["release-package", "test-examples"] },
 	# Every fuzz target: build, declared examples, a one-second bounded exploration.
 	{ name: "fuzz-smoke", argv: ["scripts/fuzz_smoke.roc"] },
+	# Start the benchmark suite and list its workloads without timing them.
+	{ name: "bench-inventory", argv: ["roc", "bench/workloads.roc", "--", "--list-targets"] },
 	# Committed pandoc fixtures match regeneration and every fixture has provenance.
 	{ name: "fixtures-check", argv: ["python3", "-I", "oracle/make_fixtures.py", "--check"] },
 	# Every XML part of every fixture validates against the ECMA-376 schemas.

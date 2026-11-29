@@ -170,7 +170,9 @@
     {
       "id": "roc-star",
       "role": "property, allocation, campaign and benchmark harness",
-      "release": "unreleased; the checkout beside this repository at ../roc-fuzz, until a release is pinned"
+      "release": "0.9.0-rc1",
+      "url": "https://github.com/lukewilliamboswell/roc-star/releases/download/0.9.0-rc1/47WEERg4Tv2vSQ2YZhenqkxy2TEE38sJpfUkX1UgsRR8.tar.zst",
+      "sha256": "b14963b02642ba07638876f10a590c19f0a758dac93528ecb72a9773dbba63a6"
     }
   ]
 }
