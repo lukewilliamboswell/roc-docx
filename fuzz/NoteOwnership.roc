@@ -143,7 +143,8 @@ note_wire : List(U8), Bool, U64 -> Bool
 note_wire = |bytes, aliases, added| {
 	container = Opc.open(bytes, {}) ?? return Bool.False
 	custom_reference = if (aliases) "+0019" else "19"
-	imported = if (aliases) ["-0001", "19", " -000 ", "+001", "+00${wide_id}", next_wide_id] else ["-1", "19", "0", "1", wide_id, next_wide_id]
+	prefix = if (aliases) ["-0001", "19", " -000 ", "+001", "+00${wide_id}"] else ["-1", "19", "0", "1", wide_id]
+	imported = prefix.append(next_wide_id)
 	wire_note_ids(container, "/word/footnotes.xml", "footnote") == Ok(List.concat(imported, ["2", "3"].take_first(added)))
 		and wire_note_ids(container, "/word/endnotes.xml", "endnote") == Ok(["19"])
 		and Opc.part_bytes(container, "/word/document.xml").map_ok(|part| (Str.from_utf8(part) ?? "").contains("<w:footnoteReference w:id=\"${custom_reference}\" w:customMarkFollows=\"1\"/>")) == Ok(Bool.True)
