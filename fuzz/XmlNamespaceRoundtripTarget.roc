@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Limits
 import docx.XmlTree
 import zip.Zip
@@ -64,7 +65,7 @@ test! = |input| {
 					var $allocations = 0.U64
 					for entry in entries {
 						if entry.path.ends_with(".xml") or entry.path.ends_with(".rels") {
-							{ value: read, stats } = Fuzz.measure!("xml-tree-parse", || XmlTree.parse(entry.content, {}))
+							{ value: read, stats } = Star.measure!("xml-tree-parse", || XmlTree.parse(entry.content, {}))
 							check_linear(stats, entry.content.len(), "reading a fixture part")
 							tree = read ?? crash "a fixture part does not read as namespaced XML"
 							trip = round_trip!(tree)
@@ -95,10 +96,10 @@ generator = Fuzz.map(Fuzz.bytes, |program| Generated(program))
 # what was read gives the same bytes.
 round_trip! : XmlTree.Node => { read : XmlTree.Node, allocations : U64, requested_bytes : U64 }
 round_trip! = |tree| {
-	{ value: rendered, stats: render_stats } = Fuzz.measure!("xml-tree-render", || XmlTree.render(tree))
+	{ value: rendered, stats: render_stats } = Star.measure!("xml-tree-render", || XmlTree.render(tree))
 	bytes = rendered ?? crash "a tree in the prefix table's namespaces could not be written"
 	check_linear(render_stats, bytes.len(), "writing a part")
-	{ value: parsed, stats: read_stats } = Fuzz.measure!("xml-tree-parse", || XmlTree.parse(bytes, {}))
+	{ value: parsed, stats: read_stats } = Star.measure!("xml-tree-parse", || XmlTree.parse(bytes, {}))
 	check_linear(read_stats, bytes.len(), "reading a written part")
 	read = parsed ?? crash "a written part does not read back"
 	if XmlTree.render(read) != Ok(bytes) {
@@ -113,7 +114,7 @@ round_trip! = |tree| {
 
 # A measured operation allocates at most linearly in the part's bytes, and
 # the bytes it holds live beyond what it was given grow at most linearly.
-check_linear : Fuzz.Stats, U64, Str -> {}
+check_linear : Star.Stats, U64, Str -> {}
 check_linear = |stats, part_bytes, operation| {
 	if stats.allocs + stats.reallocs > linear_allocation_ceiling(part_bytes) {
 		crash "${operation} allocated more than linearly in the part's bytes"

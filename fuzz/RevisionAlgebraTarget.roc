@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Docx
 import docx.Document
 import docx.Opc
@@ -108,14 +109,14 @@ generator : Fuzz.Generator(List(U8))
 generator = Fuzz.bytes
 
 # What a program's regions cost, by region.
-Costs : List((Str, Fuzz.Stats))
+Costs : List((Str, Star.Stats))
 
 # The bytes a region held live beyond those live when it began.
-held : Fuzz.Stats -> U64
+held : Star.Stats -> U64
 held = |stats| stats.peak_live_bytes - stats.entry_live_bytes
 
 # Fail when a region cost more than linearly in the program's length.
-check_linear : Str, Fuzz.Stats, U64 -> {}
+check_linear : Str, Star.Stats, U64 -> {}
 check_linear = |region, stats, length| {
 	if stats.allocs + stats.reallocs > linear_allocation_ceiling(region, length) {
 		crash "${region} allocated more than linearly in the program's length"
@@ -133,7 +134,7 @@ check_linear = |region, stats, length| {
 algebra! : List(U8) => Costs
 algebra! = |program| {
 	built = bodies(program)
-	{ value: (final, original), stats: texts } = Fuzz.measure!("revisions-text", || (Revisions.text(built.tracked, Final), Revisions.text(built.tracked, Original)))
+	{ value: (final, original), stats: texts } = Star.measure!("revisions-text", || (Revisions.text(built.tracked, Final), Revisions.text(built.tracked, Original)))
 	check_linear("revisions-text", texts, program.len())
 	if final != Revisions.text(built.final, Current) {
 		crash "the final text differs from the text of the accepted body"
@@ -154,19 +155,19 @@ algebra! = |program| {
 	if Revisions.reject(built.tracked, All) != Ok(built.original) {
 		crash "rejecting every change differs from the rejected body"
 	}
-	{ value: listed, stats: listing } = Fuzz.measure!("docx-revisions", || Docx.revisions(document))
+	{ value: listed, stats: listing } = Star.measure!("docx-revisions", || Docx.revisions(document))
 	if listed != Revisions.list(built.tracked) {
 		crash "the document's changes differ from the body's"
 	}
-	{ value: accepted, stats: accepting_all } = Fuzz.measure!("docx-accept-all", || Docx.accept_all(document))
-	{ value: rejected, stats: rejecting_all } = Fuzz.measure!("docx-reject-all", || Docx.reject_all(document))
+	{ value: accepted, stats: accepting_all } = Star.measure!("docx-accept-all", || Docx.accept_all(document))
+	{ value: rejected, stats: rejecting_all } = Star.measure!("docx-reject-all", || Docx.reject_all(document))
 	if Docx.text(accepted ?? crash "accepting every change failed") != final or Docx.text(rejected ?? crash "rejecting every change failed") != original {
 		crash "accepting or rejecting every change differs from the final or original text"
 	}
 	evens = listed.keep_if(|change| change.id % 2 == 0).map(|change| change.id)
 	odds = listed.keep_if(|change| change.id % 2 == 1).map(|change| change.id)
-	{ value: some_accepted, stats: accepting } = Fuzz.measure!("docx-accept", || Docx.accept(document, Ids(evens)))
-	{ value: some_rejected, stats: rejecting } = Fuzz.measure!("docx-reject", || Docx.reject(document, Ids(odds)))
+	{ value: some_accepted, stats: accepting } = Star.measure!("docx-accept", || Docx.accept(document, Ids(evens)))
+	{ value: some_rejected, stats: rejecting } = Star.measure!("docx-reject", || Docx.reject(document, Ids(odds)))
 	left_accepted = some_accepted ?? crash "accepting selected changes failed"
 	left_rejected = some_rejected ?? crash "rejecting selected changes failed"
 	if Docx.final_text(left_accepted) != final or Docx.revisions(left_accepted).len() > odds.len() {
@@ -310,9 +311,9 @@ final_of = |edit|
 # An edit of the document measured: where the same tracked edit of its body
 # succeeds, the edited document's final and original text are that edit's
 # final text and the text before; where it fails, the document edit fails.
-measured_edit! : Str, Try(Str, [Fails]), Str, (() -> Try(Document, Docx.EditError)) => (Str, Fuzz.Stats)
+measured_edit! : Str, Try(Str, [Fails]), Str, (() -> Try(Document, Docx.EditError)) => (Str, Star.Stats)
 measured_edit! = |region, expected, before, edit| {
-	{ value: done, stats } = Fuzz.measure!(region, || edit())
+	{ value: done, stats } = Star.measure!(region, || edit())
 	match (done, expected) {
 		(Ok(edited), Ok(final)) =>
 			if Docx.final_text(edited) != final or Docx.original_text(edited) != before {

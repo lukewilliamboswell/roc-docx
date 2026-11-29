@@ -1,6 +1,6 @@
 .blueprint/
 .roc-docx/
-.roc-fuzz/
+.roc-star/
 .docs-out/
 dist/
 __pycache__/

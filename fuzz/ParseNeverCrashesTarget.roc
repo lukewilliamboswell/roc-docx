@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Docx
 import docx.Document
 import docx.Opc
@@ -45,7 +46,7 @@ test! = |input| {
 			}
 	}
 	size = bytes.len() + inflated(bytes)
-	measured = Fuzz.measure!("docx-parse", || Docx.parse(bytes))
+	measured = Star.measure!("docx-parse", || Docx.parse(bytes))
 	parse_stats = measured.stats
 	parsed : Try({ document : Document, diagnostics : List(Document.Diagnostic) }, Docx.ParseError)
 	parsed = measured.value
@@ -56,7 +57,7 @@ test! = |input| {
 	check_blockwise(bytes, parsed)
 	match parsed {
 		Ok({ document, diagnostics: _ }) => {
-			{ value: first, stats: write_stats } = Fuzz.measure!("docx-to-bytes", || Docx.to_bytes(document))
+			{ value: first, stats: write_stats } = Star.measure!("docx-to-bytes", || Docx.to_bytes(document))
 			check_linear(write_stats, size, "writing")
 			written = first ?? crash "a parsed document did not write"
 			if Docx.to_bytes(document) != Ok(written) {
@@ -138,7 +139,7 @@ generator = Fuzz.map(
 
 # A measured operation allocates at most linearly in the archive and the
 # bytes it inflates, and holds at most linearly many bytes beyond its input.
-check_linear : Fuzz.Stats, U64, Str -> {}
+check_linear : Star.Stats, U64, Str -> {}
 check_linear = |stats, size, operation| {
 	if stats.allocs + stats.reallocs > linear_allocation_ceiling(size) {
 		crash "${operation} allocated more than linearly in the document's bytes"
@@ -169,23 +170,23 @@ inflated = |bytes|
 	}
 
 # The allocations and reallocations of a measured operation.
-allocations : Fuzz.Stats -> U64
+allocations : Star.Stats -> U64
 allocations = |stats| stats.allocs + stats.reallocs
 
 # Parse and write the small example of a pair, measured as the test measures
 # its input.
-cost! : List(U8) => { parse : Fuzz.Stats, write : Fuzz.Stats, size : U64 }
+cost! : List(U8) => { parse : Star.Stats, write : Star.Stats, size : U64 }
 cost! = |bytes| {
-	{ value: parsed, stats: parse } = Fuzz.measure!("docx-parse", || Docx.parse(bytes))
+	{ value: parsed, stats: parse } = Star.measure!("docx-parse", || Docx.parse(bytes))
 	read = parsed ?? crash "the small example of a pair did not parse"
-	{ value: _, stats: write } = Fuzz.measure!("docx-to-bytes", || Docx.to_bytes(read.document))
+	{ value: _, stats: write } = Star.measure!("docx-to-bytes", || Docx.to_bytes(read.document))
 	{ parse, write, size: bytes.len() + inflated(bytes) }
 }
 
 # A large example costs at most its small one's cost, measured in the same
 # run, and the pair's shares for each further byte of archive and inflated
 # parts, parsing and writing each.
-check_pair : { parse : Fuzz.Stats, write : Fuzz.Stats, size : U64 }, { parse : Fuzz.Stats, write : Fuzz.Stats, size : U64 }, { parse : Share, write : Share } -> {}
+check_pair : { parse : Star.Stats, write : Star.Stats, size : U64 }, { parse : Star.Stats, write : Star.Stats, size : U64 }, { parse : Share, write : Share } -> {}
 check_pair = |small, large, shares| {
 	further = large.size - small.size
 	if !within_share(small.parse, large.parse, further, shares.parse) {
@@ -201,14 +202,14 @@ check_pair = |small, large, shares| {
 # KiB, and bytes requested and held live a byte.
 Share : { allocations_per_kib : U64, requested_per_byte : U64, held_per_byte : U64 }
 
-within_share : Fuzz.Stats, Fuzz.Stats, U64, Share -> Bool
+within_share : Star.Stats, Star.Stats, U64, Share -> Bool
 within_share = |small, large, further, share|
 	allocations(large) <= allocations(small) + further * share.allocations_per_kib // 1_024
 		and large.requested_bytes <= small.requested_bytes + further * share.requested_per_byte
 		and held(large) <= held(small) + further * share.held_per_byte
 
 # The most a measured operation held live beyond what was live at its entry.
-held : Fuzz.Stats -> U64
+held : Star.Stats -> U64
 held = |stats| stats.peak_live_bytes - stats.entry_live_bytes
 
 # The small example paired with a large one. Shares are the measured

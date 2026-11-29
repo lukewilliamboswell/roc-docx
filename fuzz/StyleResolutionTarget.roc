@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Build
 import docx.Docx
 import docx.Document
@@ -111,7 +112,7 @@ test! = |input|
 					entries = Zip.extract(fixture.bytes) ?? crash "a fixture is not a ZIP archive"
 					part = entries.find_first(|entry| entry.path == "word/styles.xml") ?? crash "a fixture has no styles part"
 					tree = XmlTree.parse(part.content, {}) ?? crash "a fixture's styles part does not read"
-					{ value: read, stats } = Fuzz.measure!("styles-read", || Styles.read(tree))
+					{ value: read, stats } = Star.measure!("styles-read", || Styles.read(tree))
 					check_read(stats, part.content.len())
 					if stats.allocs + stats.reallocs > fixture.allocations {
 						crash "a fixture's styles allocated more than its ceiling"
@@ -314,11 +315,11 @@ agree! : Description => {}
 agree! = |description| {
 	xml = styles_xml(description)
 	tree = XmlTree.parse(xml.to_utf8(), {}) ?? crash "a generated styles part does not parse"
-	{ value: read, stats: read_stats } = Fuzz.measure!("styles-read", || Styles.read(tree))
+	{ value: read, stats: read_stats } = Star.measure!("styles-read", || Styles.read(tree))
 	check_read(read_stats, xml.to_utf8().len())
 	paragraph = as_paragraph(description.paragraph.set, description.paragraph.style)
 	run = as_run(description.run.set, description.run.style)
-	{ value: resolved, stats } = Fuzz.measure!(
+	{ value: resolved, stats } = Star.measure!(
 		"styles-effective",
 		|| {
 			paragraph: Styles.effective_paragraph(read.styles, paragraph, {}),
@@ -342,7 +343,7 @@ agree! = |description| {
 	created = Docx.new_document({}) ?? crash "a new document could not be made"
 	styled = Document.with_part(created, "/word/styles.xml", tree, [])
 	document = Document.with_body(styled, [Paragraph({ properties: paragraph, content: [Run({ properties: run, content: [Text("a")] })] })])
-	{ value: found, stats: query_stats } = Fuzz.measure!("docx-paragraphs", || Docx.paragraphs(document))
+	{ value: found, stats: query_stats } = Star.measure!("docx-paragraphs", || Docx.paragraphs(document))
 	check_paragraphs(query_stats, xml.to_utf8().len(), 2)
 	match found {
 		[one] =>
@@ -504,10 +505,10 @@ chain_cost! = |length| {
 	)
 	xml = "<w:styles xmlns:w=\"${w}\">${Str.join_with(styles, "")}</w:styles>"
 	tree = XmlTree.parse(xml.to_utf8(), {}) ?? crash "a chain's styles part does not parse"
-	{ value: read, stats: read_stats } = Fuzz.measure!("styles-read", || Styles.read(tree))
+	{ value: read, stats: read_stats } = Star.measure!("styles-read", || Styles.read(tree))
 	check_read(read_stats, xml.to_utf8().len())
 	paragraph = { ..Document.no_paragraph_properties, style: Style(id_of(length - 1)) }
-	{ value: _, stats } = Fuzz.measure!("styles-effective", || Styles.effective_run(read.styles, { paragraph, run: Document.no_run_properties }, {}))
+	{ value: _, stats } = Star.measure!("styles-effective", || Styles.effective_run(read.styles, { paragraph, run: Document.no_run_properties }, {}))
 	check_resolve(stats)
 	{ read: read_stats.allocs + read_stats.reallocs, requested_bytes: read_stats.requested_bytes, held_bytes: read_stats.peak_live_bytes - read_stats.entry_live_bytes, resolve: stats.allocs + stats.reallocs }
 }
@@ -515,7 +516,7 @@ chain_cost! = |length| {
 # Reading allocates about a quarter of an allocation and holds 9 to 15
 # bytes live for each byte of a styles part (pandoc's 27,124-byte part: 7,050
 # allocations, 386 KB).
-check_read : Fuzz.Stats, U64 -> {}
+check_read : Star.Stats, U64 -> {}
 check_read = |stats, bytes| {
 	if stats.allocs + stats.reallocs > 64 + bytes // 2 {
 		crash "reading styles allocated more than linearly in the part's bytes"
@@ -550,7 +551,7 @@ body_cost! = |count| {
 	headed = Build.header(Build.append(created, blocks), {}, [Build.paragraph({}, [Build.text("Header", {})])]) ?? crash "a header could not be added"
 	document = (Build.footnote(headed, [Build.text("Note", {})]) ?? crash "a footnote could not be added").document
 	styles = Docx.styles(document).styles
-	{ value: found, stats } = Fuzz.measure!("docx-paragraphs", || Docx.paragraphs(document))
+	{ value: found, stats } = Star.measure!("docx-paragraphs", || Docx.paragraphs(document))
 	check_paragraphs(stats, 0, 3 * count + 16)
 	in_body = found.keep_if(|one| one.location == Body).len()
 	in_header = found.keep_if(|one| one.location == Header("/word/header1.xml")).len()
@@ -580,7 +581,7 @@ body_cost! = |count| {
 # bytes live, nearly all of it reading the kit's styles; each block of the
 # declared bodies about 1.2 allocations, 2.6 KB requested and 1.9 KB of
 # result.
-check_paragraphs : Fuzz.Stats, U64, U64 -> {}
+check_paragraphs : Star.Stats, U64, U64 -> {}
 check_paragraphs = |stats, styles_bytes, items| {
 	if stats.allocs + stats.reallocs > 4_096 + styles_bytes // 2 + 2 * items {
 		crash "Docx.paragraphs allocated more than linearly in the styles and the paragraphs"
@@ -596,7 +597,7 @@ check_paragraphs = |stats, styles_bytes, items| {
 beyond : U64, U64 -> U64
 beyond = |measure, base| if (measure > base) measure - base else 0
 
-check_resolve : Fuzz.Stats -> {}
+check_resolve : Star.Stats -> {}
 check_resolve = |stats| {
 	if stats.allocs + stats.reallocs > 0 {
 		crash "resolving a paragraph and a run allocated"

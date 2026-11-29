@@ -3,7 +3,7 @@ import docx.Docx
 import docx.Document
 import docx.Opc
 import docx.XmlTree
-import fuzz.Model
+import star.Model
 
 NoteOwnership := [].{}
 
@@ -184,7 +184,7 @@ note_history = |aliases| {
 	report = Model.explore(
 		{
 			init: initial,
-			actions: note_actions,
+			enabled: note_actions,
 			step: |world, action| note_step(aliases, world, action),
 			rules: [
 				Model.always("note contents and references retain their respective owners", note_projection),

@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Build
 import docx.Comments
 import docx.Docx
@@ -96,19 +97,19 @@ generator = Fuzz.map(Fuzz.bytes, |bytes| Program(bytes))
 
 # What each entry point's calls cost together, by region, and how many
 # calls, or blocks made or appended, they were.
-Costs : List({ region : Str, calls : U64, stats : Fuzz.Stats })
+Costs : List({ region : Str, calls : U64, stats : Star.Stats })
 
 # The allocations and reallocations a region made.
-allocations : Fuzz.Stats -> U64
+allocations : Star.Stats -> U64
 allocations = |stats| stats.allocs + stats.reallocs
 
 # The bytes a region held live beyond those live when it began.
-held : Fuzz.Stats -> U64
+held : Star.Stats -> U64
 held = |stats| stats.peak_live_bytes - stats.entry_live_bytes
 
 # The costs with more calls added to their region's: calls, counts and
 # bytes requested summed, the most held live beyond entry kept.
-merged : Costs, Str, U64, Fuzz.Stats -> Costs
+merged : Costs, Str, U64, Star.Stats -> Costs
 merged = |costs, region, calls, stats|
 	match costs.find_first_index(|cost| cost.region == region) {
 		Ok(index) =>
@@ -131,7 +132,7 @@ Expected : [Counted({ footnotes : U64, sections : U64 }), Unchecked]
 # the costs with writing's, and the size of the written parts.
 written! : Document, Costs, Expected => { costs : Costs, size : U64 }
 written! = |document, costs, expected| {
-	{ value: writing, stats } = Fuzz.measure!("docx-to-bytes", || Docx.to_bytes(document))
+	{ value: writing, stats } = Star.measure!("docx-to-bytes", || Docx.to_bytes(document))
 	bytes = writing ?? crash "a built document did not write"
 	read = (Docx.parse(bytes) ?? crash "a written document did not parse").document
 	if !Docx.equivalent(document, read) {
@@ -205,7 +206,7 @@ built! = |program| {
 		noting = chapter.steps.keep_if(|byte| byte % 16 == 5)
 		var $references = List.with_capacity(noting.len())
 		if !noting.is_empty() {
-			measuring = Fuzz.start_measure!("build-footnote")
+			measuring = Star.start_measure!("build-footnote")
 			for byte in noting {
 				{ document: noted, reference } = Build.footnote($document, [Build.text("Figures for step ${(byte // 16).to_str()} are rounded.", {})]) ?? crash "a footnote was refused"
 				$document = noted
@@ -214,7 +215,7 @@ built! = |program| {
 			$costs = merged($costs, "build-footnote", noting.len(), measuring.finish!())
 			$footnotes = $footnotes + noting.len()
 		}
-		constructing = Fuzz.start_measure!("build-constructors")
+		constructing = Star.start_measure!("build-constructors")
 		var $blocks = List.with_capacity(chapter.steps.len())
 		var $noted = 0.U64
 		for byte in chapter.steps {
@@ -225,20 +226,20 @@ built! = |program| {
 		}
 		blocks = $blocks
 		$costs = merged($costs, "build-constructors", blocks.len(), constructing.finish!())
-		appending = Fuzz.start_measure!("build-append")
+		appending = Star.start_measure!("build-append")
 		for block in blocks {
 			$document = Build.append($document, [block])
 		}
 		$costs = merged($costs, "build-append", blocks.len(), appending.finish!())
 		if !chapter.pages.is_empty() {
-			paging = Fuzz.start_measure!("build-page-setup")
+			paging = Star.start_measure!("build-page-setup")
 			for variant in chapter.pages {
 				$document = Build.page_setup($document, page(variant))
 			}
 			$costs = merged($costs, "build-page-setup", chapter.pages.len(), paging.finish!())
 		}
 		if !chapter.properties.is_empty() {
-			describing = Fuzz.start_measure!("build-properties")
+			describing = Star.start_measure!("build-properties")
 			for variant in chapter.properties {
 				$document = with_properties($document, variant)
 			}
@@ -246,15 +247,15 @@ built! = |program| {
 		}
 		match chapter.ending {
 			Ending(variant) => {
-				sectioning = Fuzz.start_measure!("build-new-section")
+				sectioning = Star.start_measure!("build-new-section")
 				$document = Build.new_section($document, page(variant))
 				$costs = merged($costs, "build-new-section", 1, sectioning.finish!())
 				$sections = $sections + 1
 				pages = { kind: pages_of(variant) }
-				heading = Fuzz.start_measure!("build-header")
+				heading = Star.start_measure!("build-header")
 				$document = Build.header($document, pages, [Build.paragraph({ alignment: Right }, [Build.text("Chapter ${$sections.to_str()}", { italic: On })])]) ?? crash "a header was refused"
 				$costs = merged($costs, "build-header", 1, heading.finish!())
-				footing = Fuzz.start_measure!("build-footer")
+				footing = Star.start_measure!("build-footer")
 				$document = Build.footer($document, pages, [Build.paragraph({ alignment: Center }, [Build.text("Page ", {}), Build.page_number, Build.text(" of ", {}), Build.page_count])]) ?? crash "a footer was refused"
 				$costs = merged($costs, "build-footer", 1, footing.finish!())
 			}
@@ -357,7 +358,7 @@ gallery! = |name|
 # one, or for the constructors the blocks they make.
 call! : Costs, Str, U64, (() => a) => { value : a, costs : Costs }
 call! = |costs, region, calls, made!| {
-	{ value, stats } = Fuzz.measure!(region, made!)
+	{ value, stats } = Star.measure!(region, made!)
 	{ value, costs: merged(costs, region, calls, stats) }
 }
 

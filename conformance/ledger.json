@@ -168,12 +168,9 @@
       "determinism": "byte-identical output under SOURCE_DATE_EPOCH"
     },
     {
-      "id": "roc-fuzz",
-      "role": "property, allocation and campaign harness",
-      "release": "0.8.0",
-      "bundle": "https://github.com/lukewilliamboswell/roc-fuzz/releases/download/0.8.0/BUNcJDHxCd7xLVSe3WBioyXqR6tm1MqXwzwGgtnmqK43.tar.zst",
-      "sha256": "8d7a2df0c33658e33968e774f9b62669a290fbbf05d477982458a382b89fa664",
-      "bytes": 2370696
+      "id": "roc-star",
+      "role": "property, allocation, campaign and benchmark harness",
+      "release": "unreleased; the checkout beside this repository at ../roc-fuzz, until a release is pinned"
     }
   ]
 }

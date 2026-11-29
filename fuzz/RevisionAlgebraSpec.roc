@@ -5,8 +5,8 @@ import docx.Document
 import docx.Opc
 import docx.Revisions
 import docx.WmlRead
-import fuzz.Model
-import fuzz.Solve
+import star.Model
+import star.Solve
 import BlockEditHistory
 
 RevisionAlgebraSpec := [].{}
@@ -39,32 +39,32 @@ machine = {
 		text: [plain('a'), plain('b')],
 		history: [],
 	},
-	actions,
+	enabled,
 	step,
 	rules: [
 		Model.always("the current text hides pending deletions", |world| world.document.map_ok(Docx.text) == Ok(projected(world.text, Current))),
 		Model.always("the final text keeps pending insertions and omits pending deletions", |world| world.document.map_ok(Docx.final_text) == Ok(projected(world.text, Current))),
 		Model.always("the original text omits pending insertions and restores pending deletions", |world| world.document.map_ok(Docx.original_text) == Ok(projected(world.text, Original))),
 		Model.always("the pending authors and kinds agree with the reference", pending_agrees),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"accepting an insertion leaves another author's nested deletion pending",
-			|{ before, action, after }| {
+			|{ before, event: action, after }| {
 				action == Accept(Only(Ada))
 					and before.text.contains({ byte: 'x', birth: Pending(Ada), death: Pending(Bo) })
 					and after.text.contains({ byte: 'x', birth: Unchanged, death: Pending(Bo) })
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"rejecting a nested deletion restores the byte inside its pending insertion",
-			|{ before, action, after }| {
+			|{ before, event: action, after }| {
 				action == Reject(Only(Bo))
 					and before.text.contains({ byte: 'x', birth: Pending(Ada), death: Pending(Bo) })
 					and after.text.contains({ byte: 'x', birth: Pending(Ada), death: Unchanged })
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"a replacement crosses a hidden byte when locating its visible span",
-			|{ before, action, after: _ }| {
+			|{ before, event: action, after: _ }| {
 				action == ReplaceLast and before.text.any(|character| character.byte == 'x' and character.death == Pending(Bo))
 			},
 		),
@@ -124,8 +124,8 @@ pending_agrees = |world| match world.document {
 
 # Each edit happens at most once. Resolve only pending selections, so the
 # search has a finite history tree without a depth cutoff at an active state.
-actions : World -> List(Action)
-actions = |world| {
+enabled : World -> List(Action)
+enabled = |world| {
 	edits = [Prefix, CutPrefix, ReplaceLast].keep_if(
 		|action| {
 			!world.history.contains(action) and (action != CutPrefix or world.text.any(|character| character.byte == 'x' and character.death == Unchanged))

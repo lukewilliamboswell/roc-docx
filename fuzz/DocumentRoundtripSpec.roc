@@ -1,6 +1,6 @@
 import docx.Docx
 import docx.Opc
-import fuzz.Solve
+import star.Solve
 import StreamingRoundtrip
 import FieldHistories
 import CorePropertyHistory

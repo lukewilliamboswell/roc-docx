@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Mce
 import docx.XmlTree
 import zip.Zip
@@ -77,7 +78,7 @@ test! = |input| {
 					for entry in entries {
 						if entry.path.ends_with(".xml") or entry.path.ends_with(".rels") {
 							tree = XmlTree.parse(entry.content, {}) ?? crash "a fixture part does not read as namespaced XML"
-							{ value: processed, stats } = Fuzz.measure!("mce-process", || Mce.process(tree))
+							{ value: processed, stats } = Star.measure!("mce-process", || Mce.process(tree))
 							check_linear(stats, size(tree))
 							if !processed.diagnostics.all(|diagnostic| is_undeclared(diagnostic, fixture.undeclared)) {
 								crash "a fixture part has a compatibility diagnostic it does not declare"
@@ -117,7 +118,7 @@ generator = Fuzz.map(Fuzz.bytes, |program| Generated(program))
 # requested.
 agree! : XmlTree.Node, List(Str) => { allocations : U64, requested_bytes : U64 }
 agree! = |tree, known| {
-	{ value: processed, stats } = Fuzz.measure!("mce-process", || Mce.process(tree))
+	{ value: processed, stats } = Star.measure!("mce-process", || Mce.process(tree))
 	check_linear(stats, size(tree))
 	expected = reference(tree, known)
 	if expected.nodes != [processed.interpreted] {
@@ -167,7 +168,7 @@ same_members = |left, right| left.all(|item| right.contains(item)) and right.all
 
 # Processing allocates at most linearly in the tree's nodes and attributes,
 # and the bytes it holds live beyond the tree grow at most linearly.
-check_linear : Fuzz.Stats, U64 -> {}
+check_linear : Star.Stats, U64 -> {}
 check_linear = |stats, nodes| {
 	if stats.allocs + stats.reallocs > linear_allocation_ceiling(nodes) {
 		crash "processing allocated more than linearly in the tree's nodes"

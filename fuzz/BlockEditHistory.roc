@@ -2,7 +2,7 @@ import docx.Build
 import docx.Docx
 import docx.Document
 import docx.Revisions
-import fuzz.Model
+import star.Model
 
 BlockEditHistory := [].{
 	exhausted : {} -> Bool
@@ -79,8 +79,8 @@ cross_end = |layout| table_start(layout) + lines_text(layout.left.append(layout.
 
 # Each edit kind is offered once and a history tries at most two. Probes
 # are offered before, during, or after tracked changes.
-actions : World -> List(Action)
-actions = |world| {
+enabled : World -> List(Action)
+enabled = |world| {
 	probes = [SplitCharacter, CrossCells].drop_if(|action| world.history.contains(action))
 	match world.pending {
 		Waiting(_, _) => probes.concat([Accept, Reject])
@@ -183,14 +183,14 @@ machine = {
 		history: [],
 		reply: Ready,
 	},
-	actions,
+	enabled,
 	step,
 	rules: [
 		Model.always("block edits have the predicted text in all three views", projections_match),
 		Model.always("the pending changes or settled block structure match the edit", same_result),
-		Model.always_step(
+		Model.step_always(
 			"the caller receives the exact result at each byte boundary",
-			|{ before, action, after }| {
+			|{ before, event: action, after }| {
 				match action {
 					SplitCharacter => after.reply == Refused(NotABlockBoundary(1))
 					CrossCells => after.reply == Refused(NotABlockBoundary(cross_end(before.layout)))
@@ -198,24 +198,24 @@ machine = {
 				}
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"a valid cell deletion follows a refused cross-cell deletion",
-			|{ before, action, after }| {
+			|{ before, event: action, after }| {
 				before.history.last() == Ok(CrossCells) and action == Change(DeleteInside) and after.reply == Changed
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"reject restores a preceding paragraph with a different style",
-			|{ before, action, after: _ }| {
+			|{ before, event: action, after: _ }| {
 				action == Reject and match before.pending {
 					Waiting(BeforeTable, _) => Bool.True
 					_ => Bool.False
 				}
 			},
 		),
-		Model.sometimes_step(
+		Model.step_sometimes(
 			"second edit addresses a cell after a new paragraph shifted the table",
-			|{ before, action, after: _ }| {
+			|{ before, event: action, after: _ }| {
 				action == Change(IntoCell) and before.layout.before.len() == 2
 			},
 		),

@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Comments
 import docx.Docx
 import docx.Document
@@ -106,11 +107,11 @@ generator : Fuzz.Generator(List(U8))
 generator = Fuzz.bytes
 
 # The bytes a region held live beyond those live when it began.
-held : Fuzz.Stats -> U64
+held : Star.Stats -> U64
 held = |stats| stats.peak_live_bytes - stats.entry_live_bytes
 
 # What a program's regions cost, by region.
-Costs : List((Str, Fuzz.Stats))
+Costs : List((Str, Star.Stats))
 
 # Write a program's document, measuring the writing of its comments, and
 # check the round trip, measuring the join; then edit it, measuring each
@@ -127,9 +128,9 @@ round_trip! = |program| {
 	header = WmlWrite.header_footer(w_element("hdr", [], []), built.header, { ..context, from: notes.next }) ?? crash "a generated header did not write"
 	stories = List.concat(if (built.note.is_empty()) [] else [("/word/footnotes.xml", notes.tree)], if (built.header.is_empty()) [] else [("/word/header1.xml", header.tree)])
 	taken = WmlWrite.taken(List.prepend(stories.map(|(_, tree)| tree), main.tree))
-	{ value: written, stats: write } = Fuzz.measure!("wml-write-comments", || WmlWrite.comments(Text(""), built.comments, context, taken))
+	{ value: written, stats: write } = Star.measure!("wml-write-comments", || WmlWrite.comments(Text(""), built.comments, context, taken))
 	comments = written ?? crash "generated comments did not write"
-	{ value: split, stats: splitting } = Fuzz.measure!(
+	{ value: split, stats: splitting } = Star.measure!(
 		"comments-split",
 		|| { threads: Comments.split(built.comments, comments.paragraphs, { extended: Text(""), ids: Text(""), extensible: Text("") }, { extended: [], ids: [], extensible: [], diagnostics: [] }), people: Comments.people_part(Text(""), built.people) },
 	)
@@ -157,7 +158,7 @@ round_trip! = |program| {
 	if Docx.header_footer(parsed.document, "/word/header1.xml") != built.header or Docx.footnotes(parsed.document).map(|note| note.content) != (if (built.note.is_empty()) [] else [built.note]) {
 		crash "a written header or footnote read back differently"
 	}
-	{ value: joined, stats: join } = Fuzz.measure!("docx-comments", || Docx.comments(parsed.document))
+	{ value: joined, stats: join } = Star.measure!("docx-comments", || Docx.comments(parsed.document))
 	if joined != { comments: Comments.anchored(built.body, built.comments), diagnostics: [] } {
 		crash "written comments read back as different threads or anchors"
 	}
@@ -226,17 +227,17 @@ operate! = |program, document, nodes| {
 	end = start + choose(2, length - start + 1)
 	new : Str -> Comments.New
 	new = |author| { author: author, content: Text("Edited by ${author}") }
-	{ value: adding, stats: add } = Fuzz.measure!("docx-add-comment", || Docx.add_comment(document, { start, end }, new("Ada Reviewer")))
+	{ value: adding, stats: add } = Star.measure!("docx-add-comment", || Docx.add_comment(document, { start, end }, new("Ada Reviewer")))
 	added_to = adding ?? crash "adding a comment failed"
 	count = added_to.id + 1
 	to = choose(3, count)
-	{ value: replying, stats: reply } = Fuzz.measure!("docx-reply", || Docx.reply(added_to.document, to, new("Lin Editor")))
+	{ value: replying, stats: reply } = Star.measure!("docx-reply", || Docx.reply(added_to.document, to, new("Lin Editor")))
 	replied_to = replying ?? crash "replying to a comment failed"
 	resolve_at = choose(4, count + 1)
-	{ value: resolving, stats: resolve } = Fuzz.measure!("docx-resolve", || Docx.resolve(replied_to.document, resolve_at))
+	{ value: resolving, stats: resolve } = Star.measure!("docx-resolve", || Docx.resolve(replied_to.document, resolve_at))
 	resolved_document = resolving ?? crash "resolving a comment failed"
 	remove_at = choose(5, count + 1)
-	{ value: removing, stats: remove } = Fuzz.measure!("docx-remove-comment", || Docx.remove_comment(resolved_document, remove_at))
+	{ value: removing, stats: remove } = Star.measure!("docx-remove-comment", || Docx.remove_comment(resolved_document, remove_at))
 	removed_document = removing ?? crash "removing a comment failed"
 	costs = [("docx-add-comment", add), ("docx-reply", reply), ("docx-resolve", resolve), ("docx-remove-comment", remove)]
 	for (region, stats) in costs {
@@ -431,7 +432,7 @@ sorted = |values| values.map(|value| U64.from_str(value) ?? 0).sort_with(|a, b| 
 # Writing allocates at most linearly in the written trees' nodes and
 # attributes, and the bytes it holds live beyond its input grow at most
 # linearly.
-check_linear : Str, Fuzz.Stats, U64 -> {}
+check_linear : Str, Star.Stats, U64 -> {}
 check_linear = |what, stats, nodes| {
 	if stats.allocs + stats.reallocs > linear_allocation_ceiling(nodes) {
 		crash "${what} allocated more than linearly in the written trees' nodes"

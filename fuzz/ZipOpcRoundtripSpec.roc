@@ -1,5 +1,5 @@
 import docx.Opc
-import fuzz.Model
+import star.Model
 import zip.Zip
 
 ZipOpcRoundtripSpec := [].{}
@@ -62,8 +62,8 @@ source = Opc.open(source_zip, {}) ?? crash "the independent copy source did not 
 pending : World -> List(Str)
 pending = |world| plan.drop_first(world.choices.len())
 
-actions : World -> List(Action)
-actions = |world| {
+enabled : World -> List(Action)
+enabled = |world| {
 	if world.history.contains(Finish) {
 		return []
 	}
@@ -115,7 +115,7 @@ probe_add = |world, content| {
 }
 
 reply_as_promised : Model.Transition(World, Action) -> Bool
-reply_as_promised = |{ before, action, after }|
+reply_as_promised = |{ before, event: action, after }|
 	match action {
 		Generate | Copy => after.reply == Emitted
 		CopyMissing => after.reply == Refused(MissingPart(next_name(before)))
@@ -181,14 +181,14 @@ same_after_retry = |world| match world.reply {
 machine : Model.Machine(World, Action)
 machine = {
 	init: { writer: Opc.writer(graph) ?? crash "the two-part graph did not start", choices: [], prefix: [], history: [], reply: Ready },
-	actions,
+	enabled,
 	step,
 	rules: [
 		Model.always("pending names are the unwritten suffix of the plan", |world| Opc.pending(world.writer) == pending(world)),
-		Model.always_step("each operation returns its expected error or valid output", reply_as_promised),
+		Model.step_always("each operation returns its expected error or valid output", reply_as_promised),
 		Model.always("probes and failed writes leave a retry's bytes unchanged", same_after_retry),
-		Model.sometimes_step("early finish names the first of multiple missing parts", |{ before, action, after: _ }| action == FinishEarly and pending(before).len() == 2),
-		Model.sometimes_step("copying a missing part fails after a committed prefix", |{ before, action, after: _ }| action == CopyMissing and !before.choices.is_empty()),
+		Model.step_sometimes("early finish names the first of multiple missing parts", |{ before, event: action, after: _ }| action == FinishEarly and pending(before).len() == 2),
+		Model.step_sometimes("copying a missing part fails after a committed prefix", |{ before, event: action, after: _ }| action == CopyMissing and !before.choices.is_empty()),
 		Model.sometimes(
 			"a mixed archive is finished after a failed copy and an extra add",
 			|world| {

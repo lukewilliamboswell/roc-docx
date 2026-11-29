@@ -1,4 +1,5 @@
-import fuzz.Fuzz
+import star.Fuzz
+import star.Star
 import docx.Limits
 import docx.Opc
 import zip.Zip
@@ -22,7 +23,7 @@ import zip.Zip
 test! : List(U8) => Fuzz.Outcome
 test! = |bytes| {
 	example = declared_example(bytes)
-	{ value: first, stats } = Fuzz.measure!("opc-open", || Opc.open(bytes, limits))
+	{ value: first, stats } = Star.measure!("opc-open", || Opc.open(bytes, limits))
 	allocations = stats.allocs + stats.reallocs
 	if allocations > allocation_ceiling(example, bytes.len()) {
 		crash "Opc.open allocated more than its ceiling"
@@ -56,7 +57,7 @@ test! = |bytes| {
 				if part.name.count_utf8_bytes() > limits.max_part_name_bytes + 1 {
 					crash "an opened part's name is longer than the limit"
 				}
-				{ value: read, stats: read_stats } = Fuzz.measure!("opc-part-bytes", || Opc.part_bytes(pkg, part.name))
+				{ value: read, stats: read_stats } = Star.measure!("opc-part-bytes", || Opc.part_bytes(pkg, part.name))
 				if read_stats.peak_live_bytes - read_stats.entry_live_bytes > read_memory_ceiling(part.size) {
 					crash "Opc.part_bytes held more than the part's declared size"
 				}
