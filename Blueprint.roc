@@ -4,7 +4,7 @@
 #     blueprint run <task>             # one of the checks on its own; `blueprint tasks` lists them
 #     blueprint update                 # refresh Blueprint.lock after changing a recipe
 #
-# The package compiler is the latest nightly, supplied as bare `roc` by CI and
+# The package compiler is the verified nightly, supplied as bare `roc` by CI and
 # by a contributor's PATH; nothing here fetches it. `roc-stable` is a fixed
 # nightly for the repository's own scripts, and the oracle adapters run on the
 # host's python3 and xmllint with a fetched pandoc.
@@ -17,18 +17,18 @@ import pf.System
 config = [
 	Name("roc-docx"),
 	Systems(["x86_64-linux", "aarch64-darwin"]),
-	# The package, examples and fuzz targets: checked with the host's latest nightly.
+	# The package, examples and fuzz targets: checked with the release compiler.
 	Environment("package", [Expect(["roc"])]),
 	# Repository scripts run on a fixed compiler so they keep working while the package is broken.
 	Environment("tools", [Extend("package"), Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-11-27-f79ae91"))]), RocPackages(["https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst"])]),
 	# Oracle adapters: pandoc is fetched; xmllint and python3 come from the host.
 	Environment("oracle", [Programs([Fetch("pandoc", pandoc)]), Expect(["python3", "xmllint"])]),
 	# The LibreOffice lane: LibreOffice is found through SOFFICE or PATH by the adapter that needs it.
-	# It runs the cases first, with the host's latest nightly, to write the documents LibreOffice reads back and the package's snapshots.
+	# It runs the cases first, with the release compiler, to write the documents LibreOffice reads back and the package's snapshots.
 	Environment("libreoffice", [Programs([Fetch("pandoc", pandoc)]), Expect(["python3", "roc", "sh"])]),
 	# Everything the check driver runs: the scripts' compiler, the oracle programs and the release utility.
 	Environment("dev", [Extend("tools"), Programs([Fetch("pandoc", pandoc), Fetch("release-package", release_package)]), Expect(["python3", "xmllint"])]),
-	# The manual and its API reference, which `roc docs` generates with the host's latest nightly.
+	# The manual and its API reference, which `roc docs` generates with the release compiler.
 	Environment("docs", [Extend("package"), Programs([Fetch("roc-docs", Recipes.file("https://github.com/lukewilliamboswell/roc-automation/releases/download/tools-0.12.0/roc-docs-{system}"))]), Expect(["realpath", "sh"])]),
 	Environment("release", [Programs([Fetch("release-package", release_package)]), Expect(["roc", "git", "gh", "tar", "unzip", "zip", "chmod", "touch", "env"])]),
 	Environment("release-test", [Programs([Fetch("release-package", release_package)]), Expect(["roc"])]),

@@ -9,7 +9,7 @@ pull request or does not land.
 
 Install `blueprint` as the
 https://lukewilliamboswell.github.io/roc-blueprint/getting-started.html[roc-blueprint guide]
-describes and put the latest Roc nightly on your `PATH` as `roc`. The machine
+describes and put the compiler named by `PACKAGE_COMPILER` in the CI workflow on your `PATH` as `roc`. The machine
 also needs `python3` and `xmllint` (libxml2) for the schema oracle. Blueprint
 fetches everything else by digest: the repository's fixed tooling compiler,
 pandoc and the shared release utility. LibreOffice is needed only for the
@@ -21,6 +21,10 @@ and the matching pins in `scripts/`, then run `blueprint update` to record
 the published digests for every supported system. Keep application entry
 points on the platform's `OsStr` argument type; convert an argument to a
 `Path` at the filesystem boundary. The package itself has no compiler pin.
+To update the release compiler, change the matching tags in the CI,
+documentation and release workflows together. Check the full suite,
+including allocation ceilings and both independent readers.
+The scheduled compatibility workflow continues tracking the latest nightly.
 
 == Check a published release on the nightly
 

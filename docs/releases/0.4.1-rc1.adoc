@@ -16,3 +16,7 @@ app [main!] {
 	docx: "{package-url}",
 }
 ----
+
+Release verification uses Roc `nightly-2026-11-27-f79ae91` for both the
+package and the repository scripts. The scheduled compatibility check
+continues to test the latest Roc nightly.

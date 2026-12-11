@@ -35,6 +35,8 @@ jobs:
           cache-workload: docs
       # `roc docs` generates the API reference beside the manual.
       - uses: lukewilliamboswell/roc-automation/actions/setup-roc-nightly@dd30a5dd576973b6e224db70d96e3e12c96bcc95
+        with:
+          nightly-tag: nightly-2026-11-27-f79ae91
       - run: blueprint run docs -- --docs-version "$LABEL" --site-url "${SITE}unreleased/"
         env:
           LABEL: ${{ github.event_name == 'pull_request' && format('unreleased (pull request {0})', github.event.number) || 'unreleased' }}

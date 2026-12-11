@@ -357,7 +357,7 @@ Allocation ceilings are asserted inside these targets as xref:architecture.adoc#
 
 A rule that lives only in guidance is followed until someone forgets it. Where a rule can be checked by a program, it is, and the check runs in `check` on every pull request. The lint under `scripts/` enforces:
 
-* the compiler pin appears only in `scripts/` and matches the tooling compiler named in `Blueprint.roc`;
+* Roc source files only pin the compiler under `scripts/`, where it matches the tooling compiler named in `Blueprint.roc`;
 * examples and fuzz targets depend on the package by relative path, never by release URL;
 * one release URL per dependency across every header in the repository;
 * no `crash` in `package/`, which is the never-crash invariant made checkable, and no `dbg` anywhere;
@@ -409,7 +409,7 @@ Dependencies point downward only: the builders depend on the facade; the facade 
 |`roc-parser` |XML 1.0 well-formedness, a pull reader with limits, namespace processing and rendering |Pinned immutable release URL
 |===
 
-Each is pinned by content-addressed URL in `package/main.roc`. Upgrading a dependency is a reviewed change with evidence that the new release compiles and passes the full check on the current nightly. The package carries no compiler pin; the repository tests it with the latest nightly as the roc-automation model prescribes, and scripts alone pin their tooling compiler.
+Each is pinned by content-addressed URL in `package/main.roc`. Upgrading a dependency requires a reviewed change and a full check on the verified release compiler. CI, documentation and release workflows select the same compiler so a change in nightly diagnostics or allocation accounting cannot silently change the release criteria. Review compiler upgrades with the same checks. The scheduled compatibility workflow tests the published package on the latest nightly independently. Application authors choose their compiler.
 
 If a dependency's API or behaviour becomes a limitation, the choice is to contribute upstream or to replace the dependency with an in-package module; forking is a last resort recorded here with its exit condition.
 
