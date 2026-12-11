@@ -1,0 +1,22 @@
+= roc-docx 0.4.1-rc1
+
+This candidate uses roc-zip 0.3.0-rc7. Applications that also use
+roc-xlsx 0.3.0-rc1 now resolve one ZIP implementation. This avoids a
+Roc 0.1.0 compiler crash observed on Windows when checking both packages
+together with an empty cache.
+
+== Upgrade an application
+
+Replace the package URL. The document API is unchanged.
+
+[source,roc]
+----
+app [main!] {
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
+	docx: "{package-url}",
+}
+----
+
+Release verification uses Roc `nightly-2026-11-27-f79ae91` for both the
+package and the repository scripts. The scheduled compatibility check
+continues to test the latest Roc nightly.

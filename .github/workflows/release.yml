@@ -11,7 +11,7 @@ on:
         type: string
         default: ''
       nightly-tag:
-        description: Exact Roc nightly for a diagnostic run; empty resolves the latest
+        description: Exact Roc nightly for a diagnostic run; empty uses the verified release compiler
         type: string
         default: ''
 
@@ -26,7 +26,7 @@ jobs:
     uses: lukewilliamboswell/roc-automation/.github/workflows/release-package.yml@2b0ffc9c556f465759ca81055bb819c7e15624eb
     with:
       version: ${{ inputs.version || '' }}
-      nightly-tag: ${{ inputs.nightly-tag || '' }}
+      nightly-tag: ${{ inputs.nightly-tag || 'nightly-2026-11-27-f79ae91' }}
       check-task: check
       # The specialized playground build on Roc's November 22 nightly took
       # 24 minutes on the runner (roc-lang/roc#13372).

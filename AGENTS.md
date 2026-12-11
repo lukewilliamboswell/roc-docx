@@ -55,9 +55,10 @@ of truth.
     documentation together. Scope that grows becomes a new pull request,
     proposed in an issue first, not a larger one.
 12. **Dependencies are pinned and evidenced.** Immutable release URLs only.
-    Upgrading one is its own pull request with the full check green on the current
-    nightly. The package carries no compiler pin; only `scripts/` pin their
-    tooling compiler, as the roc-automation manual prescribes.
+    Upgrade a dependency in its own pull request. Run the full check on the
+    verified release compiler. Keep the CI, documentation and release workflows
+    on the same compiler. Test new nightlies separately against the published
+    package. Leave the package free of compiler pins.
 13. **The manual is the documentation.** `docs/` is written for application
     authors and contributors, with care, and changes in the same pull request
     as the behaviour it describes. It is release-neutral and free of branch

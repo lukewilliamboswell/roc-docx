@@ -186,13 +186,16 @@ cost! = |bytes| {
 # A large example costs at most its small one's cost, measured in the same
 # run, and the pair's shares for each further byte of archive and inflated
 # parts, parsing and writing each.
-check_pair : { parse : Star.Stats, write : Star.Stats, size : U64 }, { parse : Star.Stats, write : Star.Stats, size : U64 }, { parse : Share, write : Share } -> {}
+check_pair : { parse : Star.Stats, write : Star.Stats, size : U64 }, { parse : Star.Stats, write : Star.Stats, size : U64 }, { parse : Share, write : Share, workspace : U64 } -> {}
 check_pair = |small, large, shares| {
 	further = large.size - small.size
-	if !within_share(small.parse, large.parse, further, shares.parse) {
+	if !within_share(small.parse, large.parse, further, shares.parse, 0) {
 		crash "parsing the large example cost more than the small one and its further bytes"
 	}
-	if !within_share(small.write, large.write, further, shares.write) {
+	if shares.workspace > 0 and held(large.write) > 789_234 {
+		crash "writing the mixed-size Word report exceeded its measured peak"
+	}
+	if !within_share(small.write, large.write, further, shares.write, shares.workspace) {
 		crash "writing the large example cost more than the small one and its further bytes"
 	}
 	{}
@@ -202,11 +205,11 @@ check_pair = |small, large, shares| {
 # KiB, and bytes requested and held live a byte.
 Share : { allocations_per_kib : U64, requested_per_byte : U64, held_per_byte : U64 }
 
-within_share : Star.Stats, Star.Stats, U64, Share -> Bool
-within_share = |small, large, further, share|
+within_share : Star.Stats, Star.Stats, U64, Share, U64 -> Bool
+within_share = |small, large, further, share, workspace|
 	allocations(large) <= allocations(small) + further * share.allocations_per_kib // 1_024
 		and large.requested_bytes <= small.requested_bytes + further * share.requested_per_byte
-		and held(large) <= held(small) + further * share.held_per_byte
+		and held(large) <= held(small) + workspace + further * share.held_per_byte
 
 # The most a measured operation held live beyond what was live at its entry.
 held : Star.Stats -> U64
@@ -216,19 +219,22 @@ held = |stats| stats.peak_live_bytes - stats.entry_live_bytes
 # marginal cost rounded up on nightly-2026-11-10-f7d1f19 with roc-fuzz 0.6.0.
 # They account for the further archive and inflated bytes beyond the small
 # example's fixed package and compressor cost.
-small_of : Input -> Try({ small : List(U8), shares : { parse : Share, write : Share } }, [NotLarge])
+small_of : Input -> Try({ small : List(U8), shares : { parse : Share, write : Share, workspace : U64 } }, [NotLarge])
 small_of = |input|
 	match input {
 		Generated(program) if program == large_program => {
 			parse = { allocations_per_kib: 204, requested_per_byte: 24, held_per_byte: 10 }
 			write = { allocations_per_kib: 141, requested_per_byte: 36, held_per_byte: 5 }
-			Ok({ small: generated_package(small_program), shares: { parse, write } })
+			Ok({ small: generated_package(small_program), shares: { parse, write, workspace: 0 } })
 		}
 
 		Fixture(index) if fixtures.get(index).map_ok(|fixture| fixture.name) == Ok("word-report") => {
 			parse = { allocations_per_kib: 101, requested_per_byte: 37, held_per_byte: 8 }
-			write = { allocations_per_kib: 101, requested_per_byte: 81, held_per_byte: 3 }
-			Ok({ small: generated_package(one_paragraph_program), shares: { parse, write } })
+			# roc-zip rc7 retains the short compressor when a member exceeds
+			# 16 KiB. Allow one fixed 256 KiB workspace alongside the long
+			# compressor. Preserve the growth rate and guard the absolute peak.
+			write = { allocations_per_kib: 101, requested_per_byte: 50, held_per_byte: 3 }
+			Ok({ small: generated_package(one_paragraph_program), shares: { parse, write, workspace: 262_144 } })
 		}
 
 		_ => Err(NotLarge)
@@ -240,7 +246,7 @@ small_of = |input|
 exact_ceiling : Input -> Try({ parse : U64, write : U64 }, [NotDeclared])
 exact_ceiling = |input|
 	match input {
-		Generated(program) if program == one_paragraph_program => Ok({ parse: 304, write: 460 })
+		Generated(program) if program == one_paragraph_program => Ok({ parse: 304, write: 408 })
 		Generated(program) if program == small_program => Ok({ parse: 594, write: 667 })
 		Generated(program) if program == large_program => Ok({ parse: 5_339, write: 3_926 })
 		Generated(program) if program == undeclared_program => Ok({ parse: 593, write: 781 })
@@ -283,7 +289,7 @@ program_unit = [7, 4, 3, 5, 1, 2, 6, 2, 0]
 # one table, and one from each of pandoc and LibreOffice.
 fixtures : List({ name : Str, bytes : List(U8), parse : U64, write : U64 })
 fixtures = [
-	{ name: "word-report", bytes: word_report, parse: 10_489, write: 10_642 },
+	{ name: "word-report", bytes: word_report, parse: 10_489, write: 9_532 },
 	{ name: "gdocs-resume", bytes: gdocs_resume, parse: 20_493, write: 17_885 },
 	{ name: "pandoc-basics", bytes: pandoc_basics, parse: 9_232, write: 8_460 },
 	{ name: "libreoffice-basics", bytes: libreoffice_basics, parse: 8_065, write: 7_636 },
