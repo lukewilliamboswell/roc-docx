@@ -23,7 +23,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    uses: lukewilliamboswell/roc-automation/.github/workflows/release-package.yml@2b0ffc9c556f465759ca81055bb819c7e15624eb
+    uses: lukewilliamboswell/roc-automation/.github/workflows/release-package.yml@c554614bc0fe370558c10845ba94e9ef355fe11e
     with:
       version: ${{ inputs.version || '' }}
       nightly-tag: ${{ inputs.nightly-tag || 'nightly-2026-11-27-f79ae91' }}
