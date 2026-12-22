@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: lukewilliamboswell/roc-automation/actions/setup-blueprint@2b0ffc9c556f465759ca81055bb819c7e15624eb
+      - uses: lukewilliamboswell/roc-automation/actions/setup-blueprint@7f1bbd45f113ec6d0707ac932c0945654d3edf73
         with:
           cache: 'true'
           cache-workload: docs
@@ -113,7 +113,7 @@ jobs:
           renderer="$(blueprint run docs-path)"
           "$renderer" render "$work/index.md" "$work/front" --title "$name" --version "${latest:-no release yet}" --pdf-filename "$name-releases.pdf"
           mv "$work/front/"* "$pages/"
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with:
           path: .docs-out/pages/
 
