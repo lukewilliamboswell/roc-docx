@@ -1,9 +1,12 @@
-= roc-docx 0.4.1-rc2
+= roc-docx 0.4.1
 
-This candidate keeps the document API and the roc-zip 0.3.0-rc7 dependency
-from 0.4.1-rc1. It renames private helpers and local variables that newer
-Roc compilers reported as duplicate definitions. The examples use
-basic-cli 0.29.0.
+roc-docx now uses roc-zip 0.3.0-rc7, the same version as roc-xlsx
+0.3.0-rc1. Sharing one ZIP implementation avoids a Roc 0.1.0 compiler
+crash seen on Windows when checking both packages with an empty cache.
+
+The document API is unchanged. Private helpers and local variables have
+new names to avoid duplicate definition warnings on newer Roc compilers.
+The examples use basic-cli 0.29.0.
 
 == Upgrade an application
 

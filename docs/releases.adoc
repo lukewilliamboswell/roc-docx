@@ -3,7 +3,7 @@
 Each release's notes record what changed for application authors, the exact
 package URL and the compiler it was tested with.
 
-include::releases/0.4.1-rc2.adoc[leveloffset=+1]
+include::releases/0.4.1.adoc[leveloffset=+1]
 
 include::releases/0.4.1-rc1.adoc[leveloffset=+1]
 
