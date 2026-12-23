@@ -11,15 +11,10 @@ import cli.OsStr
 import cli.Stderr
 import cli.Stdout
 
-## Everything a pull request must pass, as one task:
-##
-##     blueprint run check
-##
-## Each check is a command run in the repository root with inherited output.
-## `roc` is the host's latest nightly; `roc-stable`, `pandoc` and
-## `release-package` are the programs Blueprint fetched for the `dev`
-## environment; `python3` and `xmllint` come from the machine. Every check
-## runs even after a failure, so one run reports everything that is wrong.
+## `blueprint run check` runs each command in the repository root and reports
+## all failures. The host supplies the verified release compiler as `roc`,
+## plus `python3` and `xmllint`. Blueprint supplies `roc-stable`, `pandoc`
+## and `release-package` through the `dev` environment.
 checks : List({ name : Str, argv : List(Str) })
 checks = [
 	# The schema oracle's standards corpus, verified against the ledger.

@@ -29,26 +29,26 @@ For the release compiler, update the CI, documentation and release
 workflows together. Run `blueprint run check` and `blueprint run libreoffice`
 with that compiler on your `PATH`. The package has no compiler pin.
 
-== Check a published release on the nightly
+== Check a published release
 
-The daily `Nightly compatibility` workflow calls roc-automation's shared
-published-release workflow on Ubuntu. It selects the latest final release
-and the latest Roc nightly, then checks, builds and runs the examples in
-that release's immutable archive. The report job maintains one issue when
-those examples fail; the test jobs have read-only repository access.
+Two daily workflows check, build and run the examples from the latest
+final roc-docx release on Ubuntu.
 
-Run it manually from the default branch with both selectors empty to test
-the current pair. Set `nightly-tag` or `release-tag` to investigate a historical
-pair; an override run leaves the current pair's tracking issue unchanged.
-The shared workflow selects final releases, so a repository with only
-prereleases has no compatibility result until its first final release.
+* `Release compatibility` uses the latest versioned Roc release. Its
+report job opens or updates a tracking issue on failure and closes it
+after a complete pass.
+* `Roc nightly` uses the latest Roc nightly. Check the run log for
+failures. This job leaves the tracking issue and dashboard badge alone.
 
-The
-https://lukewilliamboswell.github.io/roc-automation/downstream-status/[downstream dashboard]
-links the run evidence and reports both release compatibility and the
-repository's direct roc-automation pins. A green compatibility badge requires
-a complete, recent pass; a green automation badge requires every pin to match
-the dashboard's observed roc-automation main revision.
+To reproduce a failure, run `Release compatibility` from the default
+branch. Set `roc-version` to a version or nightly tag and `release-tag`
+to a final roc-docx release. Runs with overrides leave the tracking
+issue unchanged.
+
+The https://lukewilliamboswell.github.io/roc-automation/downstream-status/[downstream dashboard]
+links to the runs. The compatibility badge shows whether the versioned
+release check passed recently. The automation badge shows whether all
+direct roc-automation pins match the main commit the dashboard checked.
 
 == Run the checks
 
@@ -110,18 +110,21 @@ blueprint tasks          # each check on its own, and the fixture and release ta
 | pandoc's and the package's snapshots of every fixture conform to the snapshot contract and agree; it reads the package's snapshots that `cases` wrote
 |===
 
-The LibreOffice lane is a task of its own, because `check` does not need
-LibreOffice:
+== Check documents with LibreOffice
 
 [source,sh]
 ----
-blueprint run libreoffice   # pandoc, LibreOffice and the package agree; LibreOffice reads each written document as its original
+blueprint run libreoffice
 ----
 
-It runs the cases first, so it needs `roc` as well, and then compares
-LibreOffice's snapshot of each document they wrote with its snapshot of the
-fixture it came from, and LibreOffice's snapshot of each generated document
-and each reviewed fixture with the package's:
+This task runs the cases with `roc`, then compares the fixture snapshots
+from pandoc, LibreOffice and roc-docx. It also checks that LibreOffice
+reads each round-tripped fixture the same way as the original. For
+generated, reviewed and redlined documents, it compares LibreOffice's
+snapshot with the package's snapshot.
+
+To rerun a written-document comparison after the cases finish, use the
+corresponding command below.
 
 [source,sh]
 ----
@@ -131,17 +134,9 @@ python3 -I oracle/compare_snapshots.py --lane libreoffice,package .roc-docx/revi
 python3 -I oracle/compare_snapshots.py --lane libreoffice,package .roc-docx/redline
 ----
 
-Each comparison prints the LibreOffice version it ran. Pull-request CI runs
-the lane with Ubuntu 24.04's `libreoffice-writer` package, LibreOffice 24.2,
-and its fonts alone; a contributor's machine usually has a newer LibreOffice.
-The lane passes on both, and where they read a document differently the
-adapter reads what each writes or the difference is an accepted deviation
-naming the version, so reproduce a CI-only finding in an `ubuntu:24.04`
-container with that package rather than on your own machine.
-
-Pull-request CI runs `check`, the LibreOffice lane and the manual build, and
-nothing heavier. Sustained fuzz campaigns and benchmarks are not part of CI;
-if they are wanted later they will be separate scheduled work.
+Each comparison prints its LibreOffice version. To reproduce a failure
+that only occurs in CI, use an `ubuntu:24.04` container with the same
+`libreoffice-writer` package and fonts as the CI job.
 
 == Write Roc the way this repository does
 
