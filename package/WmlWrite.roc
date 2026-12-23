@@ -97,7 +97,7 @@ WmlWrite :: [].{
 	document : XmlTree.Node, List(Document.Block), Context -> Try({ tree : XmlTree.Node, relationships : List(Opc.Relationship), next : U64 }, WriteError)
 	document = |shell, content, context| {
 		root = match shell {
-			Element(element) if is_w(element.name, "document") => element
+			Element(document_element) if is_w(document_element.name, "document") => document_element
 			_ => return Ok({ tree: shell, relationships: context.relationships, next: context.from })
 		}
 		var $state = initial(content, context)?
@@ -568,10 +568,10 @@ free_id = |used, from| {
 scan_block : WmlWrite.Context, Scan, Document.Block -> Scan
 scan_block = |context, scan, block|
 	match block {
-		Paragraph(paragraph) => paragraph.content.fold(scan_nodes(scan, followed_by(paragraph.properties.preserved, before(paragraph.properties.change, |previous| previous.preserved))), |found, item| scan_inline(context, found, item))
+		Paragraph(paragraph) => paragraph.content.fold(scan_nodes(scan, followed_by(paragraph.properties.preserved, previous_properties(paragraph.properties.change, |previous| previous.preserved))), |found, item| scan_inline(context, found, item))
 		Table(table) => {
 			grid = table.grid.fold(
-				scan_nodes(scan, followed_by(table.properties.preserved, before(table.properties.change, |previous| previous.preserved))),
+				scan_nodes(scan, followed_by(table.properties.preserved, previous_properties(table.properties.change, |previous| previous.preserved))),
 				|found, column|
 					match column {
 						Column(_) => found
@@ -581,7 +581,7 @@ scan_block = |context, scan, block|
 			table.content.fold(grid, |found, item| scan_table_content(context, found, item))
 		}
 
-		Section(section) => scan_nodes(scan, followed_by(section.preserved, before(section.change, |previous| previous.preserved)))
+		Section(section) => scan_nodes(scan, followed_by(section.preserved, previous_properties(section.change, |previous| previous.preserved)))
 		CommentStart(place) => scan_comment(context, scan, place)
 		CommentEnd(place) => scan_comment(context, scan, place)
 		Container({ element: node, content }) => content.fold(scan_node(scan, node), |found, item| scan_block(context, found, item))
@@ -591,7 +591,7 @@ scan_block = |context, scan, block|
 scan_table_content : WmlWrite.Context, Scan, Document.TableContent -> Scan
 scan_table_content = |context, scan, item|
 	match item {
-		Row(row) => row.content.fold(scan_nodes(scan, followed_by(row.properties.preserved, before(row.properties.change, |previous| previous.preserved))), |found, inner| scan_row_content(context, found, inner))
+		Row(row) => row.content.fold(scan_nodes(scan, followed_by(row.properties.preserved, previous_properties(row.properties.change, |previous| previous.preserved))), |found, inner| scan_row_content(context, found, inner))
 		CommentStart(place) => scan_comment(context, scan, place)
 		CommentEnd(place) => scan_comment(context, scan, place)
 		Container({ element: node, content }) => content.fold(scan_node(scan, node), |found, inner| scan_table_content(context, found, inner))
@@ -601,7 +601,7 @@ scan_table_content = |context, scan, item|
 scan_row_content : WmlWrite.Context, Scan, Document.RowContent -> Scan
 scan_row_content = |context, scan, item|
 	match item {
-		Cell(cell) => cell.content.fold(scan_nodes(scan, followed_by(cell.properties.preserved, before(cell.properties.change, |previous| previous.preserved))), |found, block| scan_block(context, found, block))
+		Cell(cell) => cell.content.fold(scan_nodes(scan, followed_by(cell.properties.preserved, previous_properties(cell.properties.change, |previous| previous.preserved))), |found, block| scan_block(context, found, block))
 		CommentStart(place) => scan_comment(context, scan, place)
 		CommentEnd(place) => scan_comment(context, scan, place)
 		Container({ element: node, content }) => content.fold(scan_node(scan, node), |found, inner| scan_row_content(context, found, inner))
@@ -611,7 +611,7 @@ scan_row_content = |context, scan, item|
 scan_inline : WmlWrite.Context, Scan, Document.Inline -> Scan
 scan_inline = |context, scan, item|
 	match item {
-		Run(run) => run.content.fold(scan_nodes(scan, followed_by(run.properties.preserved, before(run.properties.change, |previous| previous.preserved))), |found, content| scan_run_content(context, found, content))
+		Run(run) => run.content.fold(scan_nodes(scan, followed_by(run.properties.preserved, previous_properties(run.properties.change, |previous| previous.preserved))), |found, content| scan_run_content(context, found, content))
 		Hyperlink({ target: _, preserved: _, content }) => content.fold(scan, |found, inner| scan_inline(context, found, inner))
 		SimpleField({ code: _, preserved: _, content }) => content.fold(scan, |found, inner| scan_inline(context, found, inner))
 		BookmarkStart(name) => { ..scan, starts: List.append(scan.starts, name) }
@@ -656,8 +656,8 @@ scan_comment = |context, scan, place|
 
 # What `kept` gives of the properties a tracked change replaced, if there is
 # one.
-before : List(Document.PropertyChange(p)), (p -> List(XmlTree.Node)) -> List(XmlTree.Node)
-before = |changes, kept| changes.fold([], |nodes, changed| List.concat(nodes, kept(changed.previous)))
+previous_properties : List(Document.PropertyChange(p)), (p -> List(XmlTree.Node)) -> List(XmlTree.Node)
+previous_properties = |changes, kept| changes.fold([], |nodes, changed| List.concat(nodes, kept(changed.previous)))
 
 scan_nodes : Scan, List(XmlTree.Node) -> Scan
 scan_nodes = |scan, nodes| nodes.fold(scan, scan_node)
@@ -669,15 +669,15 @@ scan_node : Scan, XmlTree.Node -> Scan
 scan_node = |scan, node|
 	match node {
 		Element(kept) => {
-			id = kept.attributes.find_first(|attribute| attribute.name.local == "id" and attribute.name.namespace == Uri(wordprocessingml))
+			id = kept.attributes.find_first(|id_attr| id_attr.name.local == "id" and id_attr.name.namespace == Uri(wordprocessingml))
 			used = match id {
-				Ok(attribute) => { ..scan, used: reserve_integer_alias(scan.used.insert(attribute.value), attribute.value) }
+				Ok(id_attr) => { ..scan, used: reserve_integer_alias(scan.used.insert(id_attr.value), id_attr.value) }
 				Err(_) => scan
 			}
 			named = match (id, kept.name.local == "bookmarkStart" and is_w(kept.name, "bookmarkStart")) {
-				(Ok(attribute), Bool.True) =>
+				(Ok(id_attr), Bool.True) =>
 					match kept.attributes.find_first(|candidate| candidate.name.local == "name" and candidate.name.namespace == Uri(wordprocessingml)) {
-						Ok(name) if used.named.get(name.value).is_err() => { ..used, named: used.named.insert(name.value, attribute.value) }
+						Ok(name) if used.named.get(name.value).is_err() => { ..used, named: used.named.insert(name.value, id_attr.value) }
 						_ => used
 					}
 
@@ -1042,7 +1042,7 @@ run_content = |out, content|
 		}
 
 		CommentReference(place) => { ..out, nodes: List.append(out.nodes, comment_node("commentReference", place, out.state)) }
-		Text(value) if out.state.deleted => { ..out, nodes: List.append(out.nodes, text_element("delText", value)) }
+		Text(text) if out.state.deleted => { ..out, nodes: List.append(out.nodes, text_element("delText", text)) }
 		FieldCode(code) if out.state.deleted => { ..out, nodes: List.append(out.nodes, text_element("delInstrText", code)) }
 		_ => { ..out, nodes: List.append(out.nodes, plain_content(content)) }
 	}
@@ -1182,7 +1182,7 @@ comment_node = |local, place, state| element(local, [attribute("id", state.comme
 plain_content : Document.RunContent -> XmlTree.Node
 plain_content = |content|
 	match content {
-		Text(value) => text_element("t", value)
+		Text(text) => text_element("t", text)
 		Tab => element("tab", [], [])
 		Break({ kind, clear }) => {
 			kind_attributes = match kind {
@@ -1219,14 +1219,14 @@ plain_content = |content|
 # Text in `w:t`, `w:instrText` or their deleted forms, said to keep its
 # whitespace exactly when reading would otherwise take some of it as layout.
 text_element : Str, Str -> XmlTree.Node
-text_element = |local, value| {
-	bytes = value.to_utf8()
+text_element = |local, text| {
+	bytes = text.to_utf8()
 	space = |byte| byte == 32 or byte == 9 or byte == 10 or byte == 13
 	preserve = bytes.first().map_ok(space) == Ok(Bool.True)
 		or bytes.last().map_ok(space) == Ok(Bool.True)
 		or bytes.any(|byte| byte == 9 or byte == 10 or byte == 13)
 	attributes = if (preserve) [{ name: { namespace: Uri(xml_namespace), local: "space", prefix: Prefix("xml") }, value: "preserve" }] else []
-	element(local, attributes, if (value == "") [] else [Text(value)])
+	element(local, attributes, if (text == "") [] else [Text(text)])
 }
 
 # A character code as four hexadecimal digits.
@@ -1309,11 +1309,11 @@ with_embed = |node, id|
 # Attributes with `name` set to `value`, in its place if it is there and
 # last if it is not.
 with_attribute : List(XmlTree.Attribute), XmlTree.Name, Str -> List(XmlTree.Attribute)
-with_attribute = |attributes, name, value|
+with_attribute = |attributes, name, replacement|
 	if attributes.any(|existing| existing.name.local == name.local and existing.name.namespace == name.namespace) {
-		attributes.map(|existing| if (existing.name.local == name.local and existing.name.namespace == name.namespace) { name: existing.name, value } else existing)
+		attributes.map(|existing| if (existing.name.local == name.local and existing.name.namespace == name.namespace) { name: existing.name, value: replacement } else existing)
 	} else {
-		List.append(attributes, { name, value })
+		List.append(attributes, { name, value: replacement })
 	}
 
 table_node : Document.Table, State -> Written
@@ -1326,7 +1326,7 @@ table_node = |table, state| {
 		table.grid.map(
 			|column|
 				match column {
-					Column(width) => element("gridCol", [attribute("w", width.to_str())], [])
+					Column(twips) => element("gridCol", [attribute("w", twips.to_str())], [])
 					Preserved(node) => node
 				},
 		),
@@ -1679,10 +1679,10 @@ run_properties : Document.RunPropertiesOf(c) -> List(XmlTree.Node)
 run_properties = |properties| {
 	fonts = properties.fonts
 	font_attributes = List.join([
-		named("ascii", fonts.ascii),
-		named("hAnsi", fonts.high_ansi),
-		named("eastAsia", fonts.east_asia),
-		named("cs", fonts.complex),
+		font_attribute("ascii", fonts.ascii),
+		font_attribute("hAnsi", fonts.high_ansi),
+		font_attribute("eastAsia", fonts.east_asia),
+		font_attribute("cs", fonts.complex),
 		theme_font("asciiTheme", fonts.ascii_theme),
 		theme_font("hAnsiTheme", fonts.high_ansi_theme),
 		theme_font("eastAsiaTheme", fonts.east_asia_theme),
@@ -1747,8 +1747,8 @@ run_properties = |properties| {
 	])
 }
 
-named : Str, [Unset, Named(Str)] -> List(XmlTree.Attribute)
-named = |local, font|
+font_attribute : Str, [Unset, Named(Str)] -> List(XmlTree.Attribute)
+font_attribute = |local, font|
 	match font {
 		Named(name) => [attribute(local, name)]
 		Unset => []
@@ -1901,7 +1901,7 @@ borders = |local, edges|
 					Points(points) => [attribute("space", points.to_str())]
 					Unset => []
 				}
-				element(edge_name(border.edge), List.join([[attribute("val", border.line)], color("color", border.color), size, space]), [])
+				element(edge_name(border.edge), List.join([[attribute("val", border.line)], color_attributes("color", border.color), size, space]), [])
 			},
 		)
 		[element(local, [], ordered(edge_order, [], written))]
@@ -1927,12 +1927,12 @@ edge_name = |edge|
 shading : Document.Shading -> List(XmlTree.Node)
 shading = |shade|
 	match shade {
-		Shading({ pattern, color: pattern_color, fill }) => [element("shd", List.join([[attribute("val", pattern)], color("color", pattern_color), color("fill", fill)]), [])]
+		Shading({ pattern, color: pattern_color, fill }) => [element("shd", List.join([[attribute("val", pattern)], color_attributes("color", pattern_color), color_attributes("fill", fill)]), [])]
 		Unset => []
 	}
 
-color : Str, Document.Color -> List(XmlTree.Attribute)
-color = |local, chosen|
+color_attributes : Str, Document.Color -> List(XmlTree.Attribute)
+color_attributes = |local, chosen|
 	match chosen {
 		Auto => [attribute(local, "auto")]
 		Rgb(rgb) => [attribute(local, rgb)]
@@ -2353,16 +2353,16 @@ schema_instance : Str
 schema_instance = "http://www.w3.org/2001/XMLSchema-instance"
 
 # A main document part with no body.
-shell : XmlTree.Node
-shell = XmlTree.parse("<w:document xmlns:w='${wordprocessingml}'/>".to_utf8(), {}) ?? Text("")
+test_shell : XmlTree.Node
+test_shell = XmlTree.parse("<w:document xmlns:w='${wordprocessingml}'/>".to_utf8(), {}) ?? Text("")
 
 no_context : WmlWrite.Context
 no_context = { relationships: [], footnotes: [], endnotes: [], comments: [] }
 
 # The written part's text after its root's start tag, or what went wrong.
-written : List(Document.Block), WmlWrite.Context -> Str
-written = |content, context|
-	match WmlWrite.document(shell, content, context) {
+written_xml : List(Document.Block), WmlWrite.Context -> Str
+written_xml = |content, context|
+	match WmlWrite.document(test_shell, content, context) {
 		Ok({ tree, relationships: _, next: _ }) =>
 			match XmlTree.render(tree) {
 				Ok(bytes) =>
@@ -2379,11 +2379,11 @@ written = |content, context|
 		Err(CommentWithoutParagraph(_)) => "comment without paragraph"
 	}
 
-run : List(Document.RunContent) -> Document.Inline
-run = |content| Run({ properties: Document.no_run_properties, content })
+test_run : List(Document.RunContent) -> Document.Inline
+test_run = |content| Run({ properties: Document.no_run_properties, content })
 
-paragraph : List(Document.Inline) -> Document.Block
-paragraph = |content| Paragraph({ properties: Document.no_paragraph_properties, content })
+test_paragraph : List(Document.Inline) -> Document.Block
+test_paragraph = |content| Paragraph({ properties: Document.no_paragraph_properties, content })
 
 ## Properties are written in the schema's order whatever order the model
 ## lists kept ones in, on as the element alone and off with `w:val="0"`,
@@ -2400,18 +2400,18 @@ expect {
 	content = [Run({ properties: { ..Document.no_run_properties, italic: On, bold: Off, size: HalfPoints(24) }, content: [Text("a b"), Text(" lead"), Text("tab\there"), Tab] })]
 	expected_properties = "<w:pPr><w:pStyle w:val=\"Body\"/><w:keepNext/><w:widowControl w:val=\"0\"/><w:pBdr><w:top w:val=\"single\" w:color=\"auto\" w:sz=\"4\"/><w:bottom w:val=\"single\" w:color=\"auto\" w:sz=\"4\"/></w:pBdr><w:suppressAutoHyphens/><w:jc w:val=\"both\"/><w:rPr><w:b/></w:rPr></w:pPr>"
 	expected_run = "<w:r><w:rPr><w:b w:val=\"0\"/><w:i/><w:sz w:val=\"24\"/></w:rPr><w:t>a b</w:t><w:t xml:space=\"preserve\"> lead</w:t><w:t xml:space=\"preserve\">tab\there</w:t><w:tab/></w:r>"
-	written([Paragraph({ properties, content })], no_context) == "<w:body><w:p>${expected_properties}${expected_run}</w:p></w:body></w:document>"
+	written_xml([Paragraph({ properties, content })], no_context) == "<w:body><w:p>${expected_properties}${expected_run}</w:p></w:body></w:document>"
 }
 
 ## A section after a paragraph is written in its properties, the body's
 ## last is the body's own, and one in a table cell stands where it is.
 expect {
 	section = { start: NextPage, page_size: Unset, margins: Unset, columns: Equal({ count: 2, space: 720, separator: Line }), page_numbers: Unset, title_page: Unset, headers: [], footers: [], preserved: [], change: [] }
-	cell = Cell({ properties: { width: Twips(2000), span: Unset, merge: Continue, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: [paragraph([]), Section(section)] })
+	cell = Cell({ properties: { width: Twips(2000), span: Unset, merge: Continue, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: [test_paragraph([]), Section(section)] })
 	table = Table({ properties: { style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(2000)], content: [Row({ properties: { header: On, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }, content: [cell] })] })
 	ended = "<w:sectPr><w:type w:val=\"nextPage\"/><w:cols w:num=\"2\" w:sep=\"1\"/></w:sectPr>"
 	expected_table = "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/><w:vMerge/></w:tcPr><w:p/>${ended}</w:tc></w:tr></w:tbl>"
-	written([paragraph([]), Section(section), table, paragraph([]), Section(section)], no_context)
+	written_xml([test_paragraph([]), Section(section), table, test_paragraph([]), Section(section)], no_context)
 		== "<w:body><w:p><w:pPr>${ended}</w:pPr></w:p>${expected_table}<w:p/>${ended}</w:body></w:document>"
 }
 
@@ -2426,7 +2426,7 @@ expect {
 	context : WmlWrite.Context
 	context = { relationships: links, footnotes: ["-1", "0", "7"], endnotes: [], comments: ["3"] }
 	content = [
-		paragraph([
+		test_paragraph([
 			Preserved(comment),
 			BookmarkEnd("later"),
 			BookmarkStart("first"),
@@ -2434,15 +2434,15 @@ expect {
 			Hyperlink({ target: ExternalAt({ url: "https://example.org/b", location: "x" }), preserved: [], content: [] }),
 			BookmarkEnd("first"),
 			BookmarkStart("later"),
-			run([NoteReference({ kind: Footnote, note: 2 }), CommentReference(0)]),
+			test_run([NoteReference({ kind: Footnote, note: 2 }), CommentReference(0)]),
 		]),
 	]
-	text = written(content, context)
-	relationships = WmlWrite.document(shell, content, context).map_ok(|out| out.relationships.map(|relationship| (relationship.id, relationship.target)))
+	text = written_xml(content, context)
+	relationships = WmlWrite.document(test_shell, content, context).map_ok(|out| out.relationships.map(|relationship| (relationship.id, relationship.target)))
 	expected = "<w:body><w:p><w:commentRangeStart w:id=\"0\"/><w:bookmarkEnd w:id=\"2\"/><w:bookmarkStart w:id=\"1\" w:name=\"first\"/><w:hyperlink r:id=\"rId1\"/><w:hyperlink r:id=\"rId2\" w:anchor=\"x\"/><w:bookmarkEnd w:id=\"1\"/><w:bookmarkStart w:id=\"2\" w:name=\"later\"/><w:r><w:footnoteReference w:id=\"7\"/><w:commentReference w:id=\"3\"/></w:r></w:p></w:body></w:document>"
 	text == expected
 		and relationships == Ok([("rId1", "https://example.org/a"), ("rId2", "https://example.org/b")])
-		and written([paragraph([run([NoteReference({ kind: Endnote, note: 0 })])])], context) == "missing note"
+		and written_xml([test_paragraph([test_run([NoteReference({ kind: Endnote, note: 0 })])])], context) == "missing note"
 }
 
 ## Tracked changes and moves' ranges take the lowest identifiers left after
@@ -2453,20 +2453,20 @@ expect {
 	stamp = Date({ written: "2026-05-07T09:00:00Z", utc_seconds: 1778144400 })
 	change = |kind, content| Revision({ kind, author: "Ada", date: stamp, content, preserved: [] })
 	content = [
-		paragraph([
+		test_paragraph([
 			BookmarkStart("b"),
 			MoveStart({ side: Source, name: "m", author: "Ada", date: { written: "2026-05-07T09:00:00Z", utc_seconds: 1778144400 }, preserved: [] }),
-			change(MoveSource, [run([Text("away")])]),
+			change(MoveSource, [test_run([Text("away")])]),
 			MoveEnd({ side: Source, name: "m" }),
-			change(Deletion, [run([FieldCode(" PAGE "), Text("old")]), change(Insertion, [run([Text("x")])])]),
-			Revision({ kind: Insertion, author: "Lin", date: Unset, content: [run([Text("new")])], preserved: [] }),
+			change(Deletion, [test_run([FieldCode(" PAGE "), Text("old")]), change(Insertion, [test_run([Text("x")])])]),
+			Revision({ kind: Insertion, author: "Lin", date: Unset, content: [test_run([Text("new")])], preserved: [] }),
 			BookmarkEnd("b"),
 		]),
 	]
 	moved = "<w:moveFromRangeStart w:id=\"1\" w:name=\"m\" w:author=\"Ada\" w:date=\"2026-05-07T09:00:00Z\"/><w:moveFrom w:id=\"2\" w:author=\"Ada\" w:date=\"2026-05-07T09:00:00Z\"><w:r><w:t>away</w:t></w:r></w:moveFrom><w:moveFromRangeEnd w:id=\"1\"/>"
 	deleted = "<w:del w:id=\"3\" w:author=\"Ada\" w:date=\"2026-05-07T09:00:00Z\"><w:r><w:delInstrText xml:space=\"preserve\"> PAGE </w:delInstrText><w:delText>old</w:delText></w:r><w:ins w:id=\"4\" w:author=\"Ada\" w:date=\"2026-05-07T09:00:00Z\"><w:r><w:delText>x</w:delText></w:r></w:ins></w:del>"
 	inserted = "<w:ins w:id=\"5\" w:author=\"Lin\"><w:r><w:t>new</w:t></w:r></w:ins>"
-	written(content, no_context) == "<w:body><w:p><w:bookmarkStart w:id=\"0\" w:name=\"b\"/>${moved}${deleted}${inserted}<w:bookmarkEnd w:id=\"0\"/></w:p></w:body></w:document>"
+	written_xml(content, no_context) == "<w:body><w:p><w:bookmarkStart w:id=\"0\" w:name=\"b\"/>${moved}${deleted}${inserted}<w:bookmarkEnd w:id=\"0\"/></w:p></w:body></w:document>"
 }
 
 ## A change that covers a hyperlink is written around the content beside it
@@ -2475,10 +2475,10 @@ expect {
 expect {
 	change = |kind, content| Revision({ kind, author: "Ada", date: Unset, content, preserved: [] })
 	link = |content| Hyperlink({ target: Internal("b"), preserved: [], content })
-	content = [paragraph([change(Deletion, [run([Text("a")]), change(Insertion, [link([run([Text("l")])])])]), change(Insertion, [link([])])])]
+	content = [test_paragraph([change(Deletion, [test_run([Text("a")]), change(Insertion, [link([test_run([Text("l")])])])]), change(Insertion, [link([])])])]
 	deleted = "<w:del w:id=\"0\" w:author=\"Ada\"><w:r><w:delText>a</w:delText></w:r></w:del><w:hyperlink w:anchor=\"b\"><w:del w:id=\"1\" w:author=\"Ada\"><w:ins w:id=\"2\" w:author=\"Ada\"><w:r><w:delText>l</w:delText></w:r></w:ins></w:del></w:hyperlink>"
 	inserted = "<w:hyperlink w:anchor=\"b\"><w:ins w:id=\"3\" w:author=\"Ada\"/></w:hyperlink>"
-	written(content, no_context) == "<w:body><w:p>${deleted}${inserted}</w:p></w:body></w:document>"
+	written_xml(content, no_context) == "<w:body><w:p>${deleted}${inserted}</w:p></w:body></w:document>"
 }
 
 ## A paragraph mark's changes are written first in its kept character
@@ -2495,7 +2495,7 @@ expect {
 	formatted = Run({ properties: { ..Document.no_run_properties, italic: On, change: [{ author: "D", date: Unset, preserved: [], previous: { ..Document.run_properties_with(Unset), bold: On } }] }, content: [Text("x")] })
 	moved_here = { ..Document.no_paragraph_properties, mark: [{ kind: MoveDestination, author: "E", date: Unset, preserved: [] }] }
 	plain_cell = |change| { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change }
-	cell = |properties| Cell({ properties, content: [paragraph([])] })
+	cell = |properties| Cell({ properties, content: [test_paragraph([])] })
 	plain_row = |change| { header: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change }
 	row_properties_written = { ..plain_row([{ author: "H", date: Unset, preserved: [], previous: { ..plain_row(Unset), header: On } }]), inserted: Tracked(by("F")), deleted: Tracked(by("G")) }
 	cells = [cell({ ..plain_cell([{ author: "J", date: Unset, preserved: [], previous: { ..plain_cell(Unset), width: Auto } }]), revision: Merged({ author: "I", date: Unset, preserved: [], merge: Continue, previous: Unset }) }), cell({ ..plain_cell([]), revision: Inserted(by("K")) })]
@@ -2511,14 +2511,14 @@ expect {
 	merged = "<w:tc><w:tcPr><w:cellMerge w:id=\"9\" w:author=\"I\" w:vMerge=\"cont\"/><w:tcPrChange w:id=\"10\" w:author=\"J\"><w:tcPr><w:tcW w:w=\"0\" w:type=\"auto\"/></w:tcPr></w:tcPrChange></w:tcPr><w:p/></w:tc>"
 	inserted = "<w:tc><w:tcPr><w:cellIns w:id=\"11\" w:author=\"K\"/></w:tcPr><w:p/></w:tc>"
 	section_written = "<w:sectPr><w:sectPrChange w:id=\"12\" w:author=\"M\"><w:sectPr><w:type w:val=\"continuous\"/></w:sectPr></w:sectPrChange></w:sectPr>"
-	written(content, no_context) == "<w:body>${first}${second}<w:tbl>${table_properties_written}<w:tr>${row_written}${merged}${inserted}</w:tr></w:tbl>${section_written}</w:body></w:document>"
+	written_xml(content, no_context) == "<w:body>${first}${second}<w:tbl>${table_properties_written}<w:tr>${row_written}${merged}${inserted}</w:tr></w:tbl>${section_written}</w:body></w:document>"
 }
 
 ## A part whose root is not a WordprocessingML document is not a main
 ## document and is written as it is.
 expect {
 	other = XmlTree.parse("<w:styles xmlns:w='${wordprocessingml}'/>".to_utf8(), {}) ?? Text("")
-	WmlWrite.document(other, [paragraph([])], no_context) == Ok({ tree: other, relationships: [], next: 0 })
+	WmlWrite.document(other, [test_paragraph([])], no_context) == Ok({ tree: other, relationships: [], next: 0 })
 }
 
 ## Notes take the place, identifier and attributes of the shell's note at
@@ -2527,7 +2527,7 @@ expect {
 ## beyond the model's is not written. A header's content is its blocks.
 expect {
 	notes_shell = XmlTree.parse("<w:footnotes xmlns:w='${wordprocessingml}'><w:footnote w:type='normal' w:id='0'/><w:footnote w:id='1' w:type='separator'/></w:footnotes>".to_utf8(), {}) ?? Text("")
-	notes = [{ kind: Separator, content: [paragraph([])] }, { kind: Note, content: [paragraph([run([Text("a")])])] }, { kind: ContinuationNotice, content: [] }]
+	notes = [{ kind: Separator, content: [test_paragraph([])] }, { kind: Note, content: [test_paragraph([test_run([Text("a")])])] }, { kind: ContinuationNotice, content: [] }]
 	header_shell = XmlTree.parse("<w:hdr xmlns:w='${wordprocessingml}'><w:p/></w:hdr>".to_utf8(), {}) ?? Text("")
 	rendered = |result|
 		match result {
@@ -2536,7 +2536,7 @@ expect {
 		}
 	rendered(WmlWrite.notes(notes_shell, notes, no_context)).ends_with("<w:footnotes xmlns:w=\"${wordprocessingml}\"><w:footnote w:type=\"separator\" w:id=\"0\"><w:p/></w:footnote><w:footnote w:id=\"1\"><w:p><w:r><w:t>a</w:t></w:r></w:p></w:footnote><w:footnote w:id=\"2\" w:type=\"continuationNotice\"/></w:footnotes>")
 		and rendered(WmlWrite.notes(notes_shell, notes.take_first(1), no_context)).ends_with("<w:footnote w:type=\"separator\" w:id=\"0\"><w:p/></w:footnote></w:footnotes>")
-		and rendered(WmlWrite.header_footer(header_shell, [paragraph([run([Tab])]), paragraph([])], no_context)).ends_with("<w:hdr xmlns:w=\"${wordprocessingml}\"><w:p><w:r><w:tab/></w:r></w:p><w:p/></w:hdr>")
+		and rendered(WmlWrite.header_footer(header_shell, [test_paragraph([test_run([Tab])]), test_paragraph([])], no_context)).ends_with("<w:hdr xmlns:w=\"${wordprocessingml}\"><w:p><w:r><w:tab/></w:r></w:p><w:p/></w:hdr>")
 }
 
 ## The identifiers notes written into a shell take are the shell's at its
@@ -2545,7 +2545,7 @@ expect {
 expect {
 	notes_shell = XmlTree.parse("<w:footnotes xmlns:w='${wordprocessingml}'><w:footnote w:type='separator' w:id='-1'/><w:footnote w:id='0'/><w:footnote w:id='2'/></w:footnotes>".to_utf8(), {}) ?? Text("")
 	written_ids = |count|
-		match WmlWrite.notes(notes_shell, List.repeat({ kind: Note, content: [paragraph([])] }, count), no_context) {
+		match WmlWrite.notes(notes_shell, List.repeat({ kind: Note, content: [test_paragraph([])] }, count), no_context) {
 			Ok({ tree: Element(root), relationships: _, next: _ }) =>
 				root.children.keep_oks(
 					|child|
@@ -2573,14 +2573,14 @@ expect {
 	kept = XmlTree.parse("<w:ins xmlns:w='${wordprocessingml}' w:id='+000'/>".to_utf8(), {}) ?? Text("")
 	identified = XmlTree.parse("<w:p xmlns:w='${wordprocessingml}' xmlns:w14='${word_2010}' w14:paraId='00000001'/>".to_utf8(), {}) ?? Text("")
 	comment = |content| { author: "Ada Reviewer", initials: Initials("AR"), date: Unset, content, preserved: [], parent: Unset, resolved: Bool.False, durable_id: Unset, utc_date: Unset }
-	cell = Cell({ properties: { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: [paragraph([run([Text("in")])])] })
+	cell = Cell({ properties: { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: [test_paragraph([test_run([Text("in")])])] })
 	table = Table({ properties: { style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }, grid: [], content: [Row({ properties: { header: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }, content: [cell] })] })
-	listed = [comment([paragraph([BookmarkStart("b"), BookmarkEnd("b"), run([Text("one")])]), paragraph([run([Text("two")])])]), comment([table]), comment([])]
-	body = [paragraph([Preserved(kept), CommentStart(0), BookmarkStart("a"), BookmarkEnd("a"), CommentEnd(0), run([CommentReference(0)])])]
+	listed = [comment([test_paragraph([BookmarkStart("b"), BookmarkEnd("b"), test_run([Text("one")])]), test_paragraph([test_run([Text("two")])])]), comment([table]), comment([])]
+	body = [test_paragraph([Preserved(kept), CommentStart(0), BookmarkStart("a"), BookmarkEnd("a"), CommentEnd(0), test_run([CommentReference(0)])])]
 	ids = WmlWrite.comment_ids(listed.fold(WmlWrite.kept_ids(Set.with_capacity(8), body), |found, one| WmlWrite.kept_ids(found, one.content)), listed)
 	context : WmlWrite.Context
 	context = { relationships: [], footnotes: [], endnotes: [], comments: ids }
-	main = WmlWrite.document(shell, body, context)?
+	main = WmlWrite.document(test_shell, body, context)?
 	part = WmlWrite.comments(Text(""), listed, context, WmlWrite.taken([main.tree, identified]))?
 	rendered = Str.from_utf8(XmlTree.render(part.tree)?) ?? ""
 	comments = match rendered.split_first("<w:comment ") {
@@ -2592,10 +2592,10 @@ expect {
 	second = "${start("2")}<w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc><w:p w14:paraId=\"00000003\"><w:r><w:t>in</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:comment>"
 	third = "<w:comment w:id=\"3\" w:author=\"Ada Reviewer\" w:initials=\"AR\"/>"
 	ids == ["1", "2", "3"]
-		and written(body, context) == "<w:body><w:p><w:ins w:id=\"+000\"/><w:commentRangeStart w:id=\"1\"/><w:bookmarkStart w:id=\"4\" w:name=\"a\"/><w:bookmarkEnd w:id=\"4\"/><w:commentRangeEnd w:id=\"1\"/><w:r><w:commentReference w:id=\"1\"/></w:r></w:p></w:body></w:document>"
+		and written_xml(body, context) == "<w:body><w:p><w:ins w:id=\"+000\"/><w:commentRangeStart w:id=\"1\"/><w:bookmarkStart w:id=\"4\" w:name=\"a\"/><w:bookmarkEnd w:id=\"4\"/><w:commentRangeEnd w:id=\"1\"/><w:r><w:commentReference w:id=\"1\"/></w:r></w:p></w:body></w:document>"
 		and part.paragraphs == ["00000002", "00000003", ""]
 		and comments == "${first}${second}${third}</w:comments>"
-		and WmlWrite.comments(Text(""), [comment([paragraph([])]), { ..comment([]), parent: Parent(0) }], { relationships: [], footnotes: [], endnotes: [], comments: ["0", "1"] }, WmlWrite.taken([])).map_ok(|_| {}) == Err(CommentWithoutParagraph(1))
+		and WmlWrite.comments(Text(""), [comment([test_paragraph([])]), { ..comment([]), parent: Parent(0) }], { relationships: [], footnotes: [], endnotes: [], comments: ["0", "1"] }, WmlWrite.taken([])).map_ok(|_| {}) == Err(CommentWithoutParagraph(1))
 }
 
 ## A part written as one of a document's takes its bookmarks' and tracked
@@ -2604,12 +2604,12 @@ expect {
 ## last it took as `next`; kept identifiers are reserved by integer value.
 expect {
 	kept = XmlTree.parse("<w:permStart xmlns:w='${wordprocessingml}' w:id='+004'/>".to_utf8(), {}) ?? Text("")
-	content = [paragraph([BookmarkStart("b"), BookmarkEnd("b"), Revision({ kind: Insertion, author: "Ada", date: Unset, content: [run([Text("x")])], preserved: [] })])]
+	content = [test_paragraph([BookmarkStart("b"), BookmarkEnd("b"), Revision({ kind: Insertion, author: "Ada", date: Unset, content: [test_run([Text("x")])], preserved: [] })])]
 	context : WmlWrite.Context
-	context = { relationships: [], footnotes: [], endnotes: [], comments: ["3"], reserved: WmlWrite.kept_ids(Set.with_capacity(1), [paragraph([Preserved(kept)])]), from: 2 }
+	context = { relationships: [], footnotes: [], endnotes: [], comments: ["3"], reserved: WmlWrite.kept_ids(Set.with_capacity(1), [test_paragraph([Preserved(kept)])]), from: 2 }
 	context.reserved == Set.from_list(["+004", "4"])
-		and written(content, context) == "<w:body><w:p><w:bookmarkStart w:id=\"2\" w:name=\"b\"/><w:bookmarkEnd w:id=\"2\"/><w:ins w:id=\"5\" w:author=\"Ada\"><w:r><w:t>x</w:t></w:r></w:ins></w:p></w:body></w:document>"
-		and WmlWrite.document(shell, content, context).map_ok(|out| out.next) == Ok(6)
+		and written_xml(content, context) == "<w:body><w:p><w:bookmarkStart w:id=\"2\" w:name=\"b\"/><w:bookmarkEnd w:id=\"2\"/><w:ins w:id=\"5\" w:author=\"Ada\"><w:r><w:t>x</w:t></w:r></w:ins></w:p></w:body></w:document>"
+		and WmlWrite.document(test_shell, content, context).map_ok(|out| out.next) == Ok(6)
 		and WmlWrite.header_footer(XmlTree.parse("<w:hdr xmlns:w='${wordprocessingml}'/>".to_utf8(), {}) ?? Text(""), content, { ..context, from: 6 }).map_ok(|out| out.next) == Ok(8)
 }
 

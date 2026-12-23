@@ -1,0 +1,28 @@
+= roc-docx 0.4.1-rc2
+
+This candidate keeps the document API and the roc-zip 0.3.0-rc7 dependency
+from 0.4.1-rc1. It renames private helpers and local variables that newer
+Roc compilers reported as duplicate definitions. The examples use
+basic-cli 0.29.0.
+
+== Upgrade an application
+
+Replace the package URL in your application header.
+
+[source,roc]
+----
+app [main!] {
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
+	docx: "{package-url}",
+}
+----
+
+== Compiler compatibility
+
+Use Roc 0.1.0. On Linux x86-64, all eight examples pass with its default
+development build. Release verification uses `nightly-2026-11-27-f79ae91`.
+
+Avoid the default development build on `nightly-2026-12-22-a966966`.
+Four examples crash and the report example returns empty header and
+footer text. With `--specialize=yes`, all eight examples pass on that
+nightly.

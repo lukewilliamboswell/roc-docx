@@ -794,7 +794,7 @@ mark_of = |element| {
 	var $rest = List.with_capacity(element.children.len())
 	for child in element.children {
 		read = match child {
-			Element(change) if kept(change.children).is_empty() =>
+			Element(change) if content_nodes(change.children).is_empty() =>
 				match (mark_kind(change.name.local), change_of(change)) {
 					(Ok(kind), Ok(tracked)) if is_w(change.name, change.name.local) and !$mark.any(|found| found.kind == kind) => Ok({ kind, author: tracked.author, date: tracked.date, preserved: tracked.preserved })
 					_ => Err(CannotHold)
@@ -815,7 +815,7 @@ mark_of = |element| {
 	rest =
 		if $mark.is_empty() {
 			[Element(element)]
-		} else if kept($rest).is_empty() and element.attributes.is_empty() {
+		} else if content_nodes($rest).is_empty() and element.attributes.is_empty() {
 			[]
 		} else {
 			[Element({ name: element.name, bindings: element.bindings, attributes: element.attributes, children: $rest })]
@@ -865,7 +865,7 @@ change_of = |element| {
 property_change : Element, Str -> Try({ change : Document.Change, previous : List(XmlTree.Node) }, [CannotHold])
 property_change = |element, inner| {
 	change = change_of(element)?
-	held = kept(element.children)
+	held = content_nodes(element.children)
 	match held.first() {
 		Err(ListWasEmpty) => Ok({ change, previous: [] })
 		Ok(Element(properties)) if held.len() == 1 and is_w(properties.name, inner) and properties.attributes.is_empty() => Ok({ change, previous: properties.children })
@@ -1035,10 +1035,10 @@ run_property = |properties, element|
 		"rFonts" => {
 			leaf(element, ["ascii", "hAnsi", "eastAsia", "cs", "asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"])?
 			fonts = {
-				ascii: named(element, "ascii"),
-				high_ansi: named(element, "hAnsi"),
-				east_asia: named(element, "eastAsia"),
-				complex: named(element, "cs"),
+				ascii: named_attribute(element, "ascii"),
+				high_ansi: named_attribute(element, "hAnsi"),
+				east_asia: named_attribute(element, "eastAsia"),
+				complex: named_attribute(element, "cs"),
 				ascii_theme: theme_font(element, "asciiTheme")?,
 				high_ansi_theme: theme_font(element, "hAnsiTheme")?,
 				east_asia_theme: theme_font(element, "eastAsiaTheme")?,
@@ -1089,8 +1089,8 @@ unsigned_attribute = |element, local|
 		Err(NotFound) => Ok(Unset)
 	}
 
-named : Element, Str -> [Unset, Named(Str)]
-named = |element, local|
+named_attribute : Element, Str -> [Unset, Named(Str)]
+named_attribute = |element, local|
 	match value_of(element, local) {
 		Ok(name) => Named(name)
 		Err(NotFound) => Unset
@@ -1314,7 +1314,7 @@ section_from : List(XmlTree.Node), List(WmlRead.Diagnostic), Document.SectionOf(
 section_from = |children, diagnostics, start, tracking| {
 	var $section = { ..start, preserved: List.with_capacity(children.len()) }
 	var $diagnostics = diagnostics
-	for child in kept(children) {
+	for child in content_nodes(children) {
 		read = match child {
 			Element(element) =>
 				match tracking($section, element) {
@@ -1467,7 +1467,7 @@ section_columns = |element| {
 		Err(NotFound) => On
 		Ok(text) => toggle(text)?
 	}
-	listed = kept(element.children)
+	listed = content_nodes(element.children)
 	if equal == On {
 		if !listed.is_empty() {
 			return Err(CannotHold)
@@ -1594,8 +1594,8 @@ core_property = |element, properties|
 		(Uri(namespace), "keywords") if namespace == core_namespace and properties.keywords == Unset => Ok({ ..properties, keywords: Text(plain_text(element)?) })
 		(Uri(namespace), "lastModifiedBy") if namespace == core_namespace and properties.last_modified_by == Unset => Ok({ ..properties, last_modified_by: Text(plain_text(element)?) })
 		(Uri(namespace), "revision") if namespace == core_namespace and properties.revision == Unset => Ok({ ..properties, revision: Number(natural(plain_text(element)?) ? |_| CannotHold) })
-		(Uri(namespace), "created") if namespace == dc_terms and properties.created == Unset => Ok({ ..properties, created: Date(date(element)?) })
-		(Uri(namespace), "modified") if namespace == dc_terms and properties.modified == Unset => Ok({ ..properties, modified: Date(date(element)?) })
+		(Uri(namespace), "created") if namespace == dc_terms and properties.created == Unset => Ok({ ..properties, created: Date(property_date(element)?) })
+		(Uri(namespace), "modified") if namespace == dc_terms and properties.modified == Unset => Ok({ ..properties, modified: Date(property_date(element)?) })
 		_ => Err(CannotHold)
 	}
 
@@ -1629,7 +1629,7 @@ custom_property = |node| {
 		return Err(CannotHold)
 	}
 	name = unqualified(element, "name") ? |_| CannotHold
-	held = match kept(element.children) {
+	held = match content_nodes(element.children) {
 		[Element(held_value)] if held_value.name.namespace == Uri(variant_types) => held_value
 		_ => return Err(CannotHold)
 	}
@@ -1722,8 +1722,8 @@ plain_text = |element| {
 
 # A date in the W3C date and time format, whose only attribute may name its
 # type as that format.
-date : Element -> Try(Str, [CannotHold])
-date = |element| {
+property_date : Element -> Try(Str, [CannotHold])
+property_date = |element| {
 	typed = element.attributes.all(|attribute| attribute.name.namespace == Uri(instance_namespace) and attribute.name.local == "type" and attribute.value.ends_with(":W3CDTF"))
 	text = plain_text({ ..element, attributes: [] })?
 	if typed and is_w3c_date(text) {
@@ -1788,7 +1788,7 @@ natural = |text| {
 block : XmlTree.Node, Reading, List(WmlRead.Diagnostic) -> { block : Document.Block, diagnostics : List(WmlRead.Diagnostic) }
 block = |node, within, diagnostics|
 	match node {
-		Element(element) if is_w(element.name, "p") and identified_only(element) and plain_first(element.children, "pPr") => { block: Paragraph(paragraph(element.children, within)), diagnostics: diagnostics }
+		Element(element) if is_w(element.name, "p") and identified_only(element) and plain_first(element.children, "pPr") => { block: Paragraph(paragraph_from_nodes(element.children, within)), diagnostics: diagnostics }
 		Element(element) if is_w(element.name, "tbl") and element.attributes.is_empty() and plain_first(element.children, "tblPr") and plain_first(element.children, "tblGrid") => {
 			read = table(element.children, within, diagnostics)
 			{ block: Table(read.table), diagnostics: read.diagnostics }
@@ -1951,7 +1951,7 @@ grid : List(XmlTree.Node), List(WmlRead.Diagnostic) -> { grid : List(Document.Gr
 grid = |children, diagnostics| {
 	var $columns = List.with_capacity(children.len())
 	var $diagnostics = diagnostics
-	for child in kept(children) {
+	for child in content_nodes(children) {
 		read = match child {
 			Element(element) if is_w(element.name, "gridCol") and holds(element, ["w"]) => unsigned_measure(element, "w")
 			_ => Err(CannotHold)
@@ -1974,7 +1974,7 @@ table_properties : List(XmlTree.Node), List(WmlRead.Diagnostic), Document.TableP
 table_properties = |children, diagnostics, start, tracking| {
 	var $properties = { ..start, preserved: List.with_capacity(children.len()) }
 	var $diagnostics = diagnostics
-	for child in kept(children) {
+	for child in content_nodes(children) {
 		tracked = match child {
 			Element(element) => tracking($properties, element)
 			Text(_) => Err(NotTracking)
@@ -2003,7 +2003,7 @@ table_properties = |children, diagnostics, start, tracking| {
 						}
 
 					Element(element) if is_w(element.name, "tblW") and $properties.width == Unset =>
-						match width(element) {
+						match preferred_width(element) {
 							Ok({ value, noticed }) => {
 								$properties = { ..$properties, width: value }
 								$diagnostics = List.concat($diagnostics, noticed)
@@ -2050,7 +2050,7 @@ row_properties : List(XmlTree.Node), List(WmlRead.Diagnostic), Document.RowPrope
 row_properties = |children, diagnostics, start, tracking| {
 	var $properties = { ..start, preserved: List.with_capacity(children.len()) }
 	var $diagnostics = diagnostics
-	for child in kept(children) {
+	for child in content_nodes(children) {
 		tracked = match child {
 			Element(element) => tracking($properties, element)
 			Text(_) => Err(NotTracking)
@@ -2115,7 +2115,7 @@ cell_properties : List(XmlTree.Node), List(WmlRead.Diagnostic), Document.CellPro
 cell_properties = |children, diagnostics, start, tracking| {
 	var $properties = { ..start, preserved: List.with_capacity(children.len()) }
 	var $diagnostics = diagnostics
-	for child in kept(children) {
+	for child in content_nodes(children) {
 		tracked = match child {
 			Element(element) => tracking($properties, element)
 			Text(_) => Err(NotTracking)
@@ -2133,7 +2133,7 @@ cell_properties = |children, diagnostics, start, tracking| {
 			Err(NotTracking) =>
 				match child {
 					Element(element) if is_w(element.name, "tcW") and $properties.width == Unset =>
-						match width(element) {
+						match preferred_width(element) {
 							Ok({ value, noticed }) => {
 								$properties = { ..$properties, width: value }
 								$diagnostics = List.concat($diagnostics, noticed)
@@ -2234,9 +2234,9 @@ tracked_table = |found, element|
 # `w:trPrChange`.
 tracked_row : TrackingRead(Document.RowProperties)
 tracked_row = |found, element|
-	if element.name.local == "ins" and found.inserted == Unset and kept(element.children).is_empty() and is_w(element.name, "ins") {
+	if element.name.local == "ins" and found.inserted == Unset and content_nodes(element.children).is_empty() and is_w(element.name, "ins") {
 		Ok({ value: { ..found, inserted: Tracked(change_of(element)?) }, noticed: [] })
-	} else if element.name.local == "del" and found.deleted == Unset and kept(element.children).is_empty() and is_w(element.name, "del") {
+	} else if element.name.local == "del" and found.deleted == Unset and content_nodes(element.children).is_empty() and is_w(element.name, "del") {
 		Ok({ value: { ..found, deleted: Tracked(change_of(element)?) }, noticed: [] })
 	} else if element.name.local == "trPrChange" and found.change.is_empty() and is_w(element.name, "trPrChange") {
 		{ change, previous } = property_change(element, "trPr") ? |_| CannotHold
@@ -2264,7 +2264,7 @@ tracked_cell = |found, element|
 # merge's `w:vMerge` and `w:vMergeOrig` are `cont` or `rest`.
 cell_revision : Element -> Try([Unset, Inserted(Document.Change), Deleted(Document.Change), Merged(Document.CellMerge)], [CannotHold])
 cell_revision = |element| {
-	if !kept(element.children).is_empty() {
+	if !content_nodes(element.children).is_empty() {
 		return Err(CannotHold)
 	}
 	change = change_of(element)?
@@ -2290,8 +2290,8 @@ Read(a) : { value : a, noticed : List(WmlRead.Diagnostic) }
 # A preferred width: `w:type` is `auto`, `nil`, `dxa` (twips, the default)
 # or `pct`, fiftieths of a per cent or a percentage written with `%`. An
 # automatic or zero width with a non-zero `w:w` cannot be held.
-width : Element -> Try(Read(Document.Width), [CannotHold])
-width = |element| {
+preferred_width : Element -> Try(Read(Document.Width), [CannotHold])
+preferred_width = |element| {
 	if !holds(element, ["w", "type"]) {
 		return Err(CannotHold)
 	}
@@ -2394,7 +2394,7 @@ borders = |element, allowed| {
 	}
 	var $borders = List.with_capacity(element.children.len())
 	var $noticed = List.with_capacity(0)
-	for child in kept(element.children) {
+	for child in content_nodes(element.children) {
 		match child {
 			Element(edge_element) if is_w_in(edge_element.name, allowed) and holds(edge_element, ["val", "sz", "space", "color"]) => {
 				line = value_of(edge_element, "val") ? |_| CannotHold
@@ -2513,8 +2513,8 @@ unsigned = |element, local| {
 rounded : Element, Str, Str -> WmlRead.Diagnostic
 rounded = |element, local, text| Rounded({ element: element.name.local, attribute: local, value: text })
 
-paragraph : List(XmlTree.Node), Reading -> Document.Paragraph
-paragraph = |children, within| {
+paragraph_from_nodes : List(XmlTree.Node), Reading -> Document.Paragraph
+paragraph_from_nodes = |children, within| {
 	var $properties = Err(Missing)
 	var $content = List.with_capacity(children.len())
 	for child in children {
@@ -2712,7 +2712,7 @@ run_content = |node, within|
 	match node {
 		Element(element) if element.name.namespace == Uri(wordprocessingml) =>
 			match element.name.local {
-				"t" => text(element).map_ok(|value| Text(value)) ?? Preserved(node)
+				"t" => element_text(element).map_ok(|value| Text(value)) ?? Preserved(node)
 				"tab" if element.attributes.is_empty() => Tab
 				"br" if only(element, ["type", "clear"]) => break_of(element) ?? Preserved(node)
 				"cr" if element.attributes.is_empty() => Break({ kind: Line, clear: NoClear })
@@ -2725,9 +2725,9 @@ run_content = |node, within|
 				"endnoteRef" if element.attributes.is_empty() => NoteMark(Endnote)
 				"commentReference" => comment_place(element, within).map_ok(|place| CommentReference(place)) ?? Preserved(node)
 				"fldChar" => field_mark(element, node) ?? Preserved(node)
-				"instrText" => text(element).map_ok(|code| FieldCode(code)) ?? Preserved(node)
-				"delText" if within.deleted => text(element).map_ok(|value| Text(value)) ?? Preserved(node)
-				"delInstrText" if within.deleted => text(element).map_ok(|code| FieldCode(code)) ?? Preserved(node)
+				"instrText" => element_text(element).map_ok(|code| FieldCode(code)) ?? Preserved(node)
+				"delText" if within.deleted => element_text(element).map_ok(|value| Text(value)) ?? Preserved(node)
+				"delInstrText" if within.deleted => element_text(element).map_ok(|code| FieldCode(code)) ?? Preserved(node)
 				"drawing" => picture(element, node, within) ?? Preserved(node)
 				_ => Preserved(node)
 			}
@@ -2815,8 +2815,8 @@ emus = |value| natural(value ? |_| NotLength).map_err(|_| NotLength)
 # whitespace is the producer's layout, as Word and LibreOffice read it:
 # leading and trailing whitespace is removed, and each tab, carriage return
 # and line feed left is a space.
-text : Element -> Try(Str, [NotText])
-text = |element| {
+element_text : Element -> Try(Str, [NotText])
+element_text = |element| {
 	if !element.attributes.all(|attribute| attribute.name.local == "space" and attribute.name.namespace == Uri(xml_namespace)) {
 		return Err(NotText)
 	}
@@ -2952,8 +2952,8 @@ is_plain_section = |node|
 word_2010 : Str
 word_2010 = "http://schemas.microsoft.com/office/word/2010/wordml"
 
-kept : List(XmlTree.Node) -> List(XmlTree.Node)
-kept = |nodes| nodes.keep_if(is_content)
+content_nodes : List(XmlTree.Node) -> List(XmlTree.Node)
+content_nodes = |nodes| nodes.keep_if(is_content)
 
 without_children : Element -> XmlTree.Node
 without_children = |element| Element({ name: element.name, bindings: element.bindings, attributes: element.attributes, children: [] })
@@ -3000,8 +3000,8 @@ only : Element, List(Str) -> Bool
 only = |element, locals| element.attributes.all(|attribute| is_w_in(attribute.name, locals))
 
 # The blocks of a main document part with this body content.
-read : Str -> List(Document.Block)
-read = |content| read_in(content, { relationships: [], footnotes: [], endnotes: [], comments: [] })
+read_blocks : Str -> List(Document.Block)
+read_blocks = |content| read_in(content, { relationships: [], footnotes: [], endnotes: [], comments: [] })
 
 # The blocks of a main document part with this body content, in a package.
 read_in : Str, WmlRead.Context -> List(Document.Block)
@@ -3097,7 +3097,7 @@ expect {
 		SoftHyphen,
 		NonBreakingHyphen,
 	]
-	match read("<w:p>${run_xml}</w:p>") {
+	match read_blocks("<w:p>${run_xml}</w:p>") {
 		[Paragraph({ properties, content: [Run(r)] })] => properties == Document.no_paragraph_properties and r.content == expected and r.properties == { ..Document.no_run_properties, bold: On }
 		_ => Bool.False
 	}
@@ -3107,7 +3107,7 @@ expect {
 ## leading and trailing whitespace is removed and tabs and line ends are
 ## spaces.
 expect {
-	match read("<w:p><w:r><w:t xml:space='preserve'> a\tb </w:t><w:t>  c  d\n\te  </w:t><w:t> </w:t></w:r></w:p>") {
+	match read_blocks("<w:p><w:r><w:t xml:space='preserve'> a\tb </w:t><w:t>  c  d\n\te  </w:t><w:t> </w:t></w:r></w:p>") {
 		[Paragraph({ properties: _, content: [Run(r)] })] => r.content == [Text(" a\tb "), Text("c  d  e"), Text("")]
 		_ => Bool.False
 	}
@@ -3118,7 +3118,7 @@ expect {
 ## element, and elements the model does not represent.
 expect {
 	odd = ["<w:br w:type='sideways'/>", "<w:sym w:font='Symbol'/>", "<w:t>a<w:b/></w:t>", "<w:footnoteReference w:id='1'/>", "<w:delText>gone</w:delText>"]
-	match read("<w:p><w:r>${Str.join_with(odd, "<w:tab/>")}</w:r></w:p>") {
+	match read_blocks("<w:p><w:r>${Str.join_with(odd, "<w:tab/>")}</w:r></w:p>") {
 		[Paragraph({ properties: _, content: [Run(r)] })] =>
 			r.content.len() == 9
 				and r.content.get(1) == Ok(Tab)
@@ -3138,7 +3138,7 @@ expect {
 ## ranges stay in their place.
 expect {
 	content = "<w:pPr><w:pStyle w:val='Body'/></w:pPr><w:commentRangeStart w:id='1'/><w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t>field</w:t></w:r></w:sdtContent></w:sdt><w:commentRangeEnd w:id='1'/>"
-	match read("<w:p>${content}</w:p>") {
+	match read_blocks("<w:p>${content}</w:p>") {
 		[Paragraph({ properties, content: [Preserved(_), Container(sdt), Preserved(_)] })] =>
 			properties == { ..Document.no_paragraph_properties, style: Style("Body") }
 				and match sdt.content {
@@ -3164,7 +3164,7 @@ expect {
 	moved = "<w:moveFromRangeStart w:id='5' w:author='B' w:date='2026-05-07T11:30:00Z' w:name='move1'/><w:moveFrom w:id='6' w:author='B'><w:r><w:t>m</w:t></w:r></w:moveFrom><w:moveFromRangeEnd w:id='5'/><w:moveToRangeEnd w:id='9'/>"
 	undated = "<w:moveToRangeStart w:id='7' w:author='B' w:name='move2'/><w:moveToRangeEnd w:id='7'/>"
 	changed = "<w:ins w:id='2' w:author='A' w:date='soon'><w:r><w:t>new</w:t></w:r></w:ins><w:del w:id='3' w:author='A' w:date='2026-05-07T09:00:00+02:00'><w:r><w:delText>old</w:delText><w:delInstrText> PAGE </w:delInstrText></w:r></w:del><w:r><w:delText>stray</w:delText></w:r><w:ins w:id='4'><w:r><w:t>anon</w:t></w:r></w:ins>"
-	match read("<w:p>${moved}${changed}${undated}</w:p>") {
+	match read_blocks("<w:p>${moved}${changed}${undated}</w:p>") {
 		[Paragraph({ properties: _, content: [MoveStart(start), Revision(source), MoveEnd(end), Preserved(_), Revision(inserted), Revision(deleted), Run(stray), Container(_), Preserved(_), Preserved(_)] })] =>
 			start == { side: Source, name: "move1", author: "B", date: { written: "2026-05-07T11:30:00Z", utc_seconds: 1778153400 }, preserved: [] }
 				and end == { side: Source, name: "move1" }
@@ -3214,7 +3214,7 @@ expect {
 ## an end without a start and a bookmark spanning table columns are kept.
 expect {
 	content = "<w:p><w:bookmarkStart w:id='7' w:name='terms'/><w:r><w:t>a</w:t></w:r><w:bookmarkEnd w:id='5'/><w:bookmarkEnd w:id='9'/></w:p><w:p><w:bookmarkStart w:id='5' w:name='later'/><w:bookmarkEnd w:id='7'/><w:bookmarkStart w:id='8' w:name='c' w:colFirst='0' w:colLast='1'/></w:p>"
-	match read(content) {
+	match read_blocks(content) {
 		[Paragraph(first), Paragraph(second)] =>
 			match (first.content, second.content) {
 				([BookmarkStart("terms"), Run(_), BookmarkEnd("later"), Preserved(_)], [BookmarkStart("later"), BookmarkEnd("terms"), Preserved(_)]) => Bool.True
@@ -3259,7 +3259,7 @@ expect {
 expect {
 	complex = "<w:r><w:fldChar w:fldCharType='begin' w:dirty='true'/></w:r><w:r><w:instrText xml:space='preserve'> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType='separate'/></w:r><w:r><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType='end'/><w:fldChar w:fldCharType='sideways'/></w:r>"
 	simple = "<w:fldSimple w:instr=' NUMPAGES ' w:fldLock='1'><w:r><w:t>9</w:t></w:r></w:fldSimple><w:fldSimple><w:r><w:t>?</w:t></w:r></w:fldSimple>"
-	match read("<w:p>${complex}${simple}</w:p>") {
+	match read_blocks("<w:p>${complex}${simple}</w:p>") {
 		[Paragraph({ properties: _, content: [Run(begin), Run(code), Run(separate), Run(result), Run(end), SimpleField(field), Container(_)] })] =>
 			match (begin.content, code.content, separate.content, end.content) {
 				([FieldMark(b)], [FieldCode(" PAGE ")], [FieldMark(s)], [FieldMark(e), Preserved(_)]) =>
@@ -3313,7 +3313,7 @@ expect {
 ## paragraphs, and the section properties after it end a section.
 expect {
 	table_xml = "<w:tbl><w:tblPr/><w:tr><w:tc><w:tcPr/><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
-	match read("<w:p/>\n  ${table_xml}\n  <w:sectPr/>") {
+	match read_blocks("<w:p/>\n  ${table_xml}\n  <w:sectPr/>") {
 		[Paragraph(empty), Table({ properties, grid: [], content: [Row({ properties: row_properties_read, content: [Cell({ properties: cell_properties_read, content: [Paragraph(in_cell)] })] })] }), Section(_)] =>
 			empty == { properties: Document.no_paragraph_properties, content: [] }
 				and properties == { style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }
@@ -3335,7 +3335,7 @@ expect {
 	marked = "<w:pPr><w:jc w:val='center'/><w:rPr><w:ins w:id='1' w:author='A' w:date='2026-05-07T09:00:00Z'/><w:del w:id='2' w:author='B'/><w:b/></w:rPr><w:pPrChange w:id='3' w:author='C'><w:pPr><w:jc w:val='left'/></w:pPr></w:pPrChange></w:pPr>"
 	formatted = "<w:r><w:rPr><w:i/><w:rPrChange w:id='4' w:author='D' w:date='soon'><w:rPr><w:b/><w:rPrChange w:id='5' w:author='E'><w:rPr/></w:rPrChange></w:rPr></w:rPrChange></w:rPr><w:t>x</w:t></w:r>"
 	anonymous = "<w:pPr><w:rPr><w:moveFrom w:id='6'/></w:rPr></w:pPr>"
-	match read("<w:p>${marked}${formatted}</w:p><w:p>${anonymous}</w:p>") {
+	match read_blocks("<w:p>${marked}${formatted}</w:p><w:p>${anonymous}</w:p>") {
 		[Paragraph({ properties, content: [Run(formatted_run)] }), Paragraph(other)] =>
 			properties.mark == [{ kind: Insertion, author: "A", date: stamp, preserved: [] }, { kind: Deletion, author: "B", date: Unset, preserved: [] }]
 				and properties.preserved == properties_of("<w:rPr><w:b/></w:rPr>")
@@ -3398,7 +3398,7 @@ expect {
 ## A change of a run's properties that holds no properties, as LibreOffice
 ## writes one, changed properties that stated nothing.
 expect {
-	match read("<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id='0' w:author='A'></w:rPrChange></w:rPr><w:t>x</w:t></w:r></w:p>") {
+	match read_blocks("<w:p><w:r><w:rPr><w:b/><w:rPrChange w:id='0' w:author='A'></w:rPrChange></w:rPr><w:t>x</w:t></w:r></w:p>") {
 		[Paragraph({ properties: _, content: [Run(formatted_run)] })] => formatted_run.properties.change == [{ author: "A", date: Unset, preserved: [], previous: Document.run_properties_with(Unset) }]
 		_ => Bool.False
 	}
@@ -3433,7 +3433,7 @@ expect {
 	grid_xml = "<w:tblGrid><w:gridCol w:w='2000'/><w:gridCol/></w:tblGrid>"
 	row_xml = "<w:trPr><w:cantSplit/><w:gridBefore w:val='1'/><w:tblHeader/><w:gridAfter w:val='2'/></w:trPr>"
 	cell_xml = "<w:tcPr><w:tcW w:w='0' w:type='auto'/><w:gridSpan w:val='2'/><w:vMerge w:val='restart'/><w:tcBorders><w:tl2br w:val='double' w:color='FF0000'/></w:tcBorders><w:shd w:val='pct25' w:fill='auto'/><w:noWrap/><w:vAlign w:val='center'/></w:tcPr>"
-	match read("<w:tbl>${table_xml}${grid_xml}<w:tr>${row_xml}<w:tc>${cell_xml}<w:p/></w:tc></w:tr></w:tbl>") {
+	match read_blocks("<w:tbl>${table_xml}${grid_xml}<w:tr>${row_xml}<w:tc>${cell_xml}<w:p/></w:tc></w:tr></w:tbl>") {
 		[Table({ properties, grid: [Column(2000), Preserved(_)], content: [Row({ properties: row_read, content: [Cell({ properties: cell_read, content: [Paragraph(_)] })] })] })] =>
 			properties.style == Style("Grid")
 				and properties.width == Fiftieths(5000)
@@ -3464,7 +3464,7 @@ expect {
 ## automatic width with a size, an unknown merge and theme colours are kept.
 expect {
 	cell_xml = "<w:tcPr><w:tcW w:w='100' w:type='auto'/><w:tcW w:w='100' w:type='dxa'/><w:tcW w:w='200' w:type='dxa'/><w:vMerge w:val='sideways'/><w:shd w:val='clear' w:themeFill='accent1'/><w:tcBorders><w:top w:val='single' w:themeColor='text1'/></w:tcBorders></w:tcPr>"
-	match read("<w:tbl><w:tr><w:tc>${cell_xml}<w:p/></w:tc></w:tr></w:tbl>") {
+	match read_blocks("<w:tbl><w:tr><w:tc>${cell_xml}<w:p/></w:tc></w:tr></w:tbl>") {
 		[Table({ properties: _, grid: _, content: [Row({ properties: _, content: [Cell({ properties, content: _ })] })] })] =>
 			properties.width == Twips(100)
 				and properties.merge == Unset
@@ -3506,7 +3506,7 @@ expect {
 	inner = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>inner</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
 	cell_control = "<w:sdt><w:sdtPr/><w:sdtContent><w:tc><w:p/></w:tc></w:sdtContent></w:sdt>"
 	row_control = "<w:sdt><w:sdtContent><w:tr><w:tblPrEx/><w:tc>${inner}<w:p/></w:tc>${cell_control}</w:tr></w:sdtContent></w:sdt>"
-	match read("<w:tbl><w:bookmarkStart w:id='1' w:name='b'/>${row_control}</w:tbl>") {
+	match read_blocks("<w:tbl><w:bookmarkStart w:id='1' w:name='b'/>${row_control}</w:tbl>") {
 		[Table(outer)] =>
 			match (outer.content, Document.table_rows(outer)) {
 				([Preserved(_), Container(_)], [only_row]) =>

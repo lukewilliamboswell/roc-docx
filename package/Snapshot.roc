@@ -593,18 +593,18 @@ content_runs = |state, run, content, link|
 					_ => {}
 				}
 			}
-			with_text({ ..state, literal_code: Bool.True }, { text: code, formatting: formatting(run.properties), link: if (link == "") field_link(state.fields) else link })
+			with_text({ ..state, literal_code: Bool.True }, { text: code, formatting: formatting(run.properties), link: if (link == "") active_field_link(state.fields) else link })
 		}
 		_ => {
 			text = Document.inline_text(Run({ properties: run.properties, content: [content] }))
-			with_text(state, { text, formatting: formatting(run.properties), link: if (link == "") field_link(state.fields) else link })
+			with_text(state, { text, formatting: formatting(run.properties), link: if (link == "") active_field_link(state.fields) else link })
 		}
 	}
 
 # The target of the innermost open `HYPERLINK` field whose result has begun,
 # or "".
-field_link : List(OpenField) -> Str
-field_link = |fields| {
+active_field_link : List(OpenField) -> Str
+active_field_link = |fields| {
 	var $index = fields.len()
 	while $index > 0 {
 		$index = $index - 1

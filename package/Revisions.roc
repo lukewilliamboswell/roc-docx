@@ -2107,7 +2107,7 @@ inserting = |blocks, change, ending, place| {
 					Restoring(last, before) if $place == last => restored_from(paragraph.properties, before, change)
 					_ => { ..paragraph.properties, mark: with_mark([], Insertion, change) }
 				}
-				$out = List.append($out, Paragraph({ properties, content: changed(paragraph.content, Insertion, change) }))
+				$out = List.append($out, Paragraph({ properties, content: tracked_content(paragraph.content, Insertion, change) }))
 				$place = $place + 1
 			}
 
@@ -2130,8 +2130,8 @@ inserting = |blocks, change, ending, place| {
 }
 
 # Content inside one change of this kind, or nothing.
-changed : List(Document.Inline), Document.RevisionKind, Document.Change -> List(Document.Inline)
-changed = |content, kind, change|
+tracked_content : List(Document.Inline), Document.RevisionKind, Document.Change -> List(Document.Inline)
+tracked_content = |content, kind, change|
 	if content.is_empty() {
 		[]
 	} else {
@@ -2144,7 +2144,7 @@ tracked_table : Document.Table, Document.RevisionKind, Document.Change -> Docume
 tracked_table = |table, kind, change| {
 	cell_block = |block|
 		match block {
-			Paragraph(paragraph) => Paragraph({ ..paragraph, content: if (kind == Insertion) changed(paragraph.content, Insertion, change) else deleted_content(paragraph.content, change) })
+			Paragraph(paragraph) => Paragraph({ ..paragraph, content: if (kind == Insertion) tracked_content(paragraph.content, Insertion, change) else deleted_content(paragraph.content, change) })
 			Table(inner) => Table(tracked_table(inner, kind, change))
 			_ => block
 		}
@@ -2291,7 +2291,7 @@ deleted_content = |content, change| {
 		}
 		match kept {
 			Ok(item) => {
-				$out = List.append(List.concat($out, changed($gone, Deletion, change)), item)
+				$out = List.append(List.concat($out, tracked_content($gone, Deletion, change)), item)
 				$gone = []
 			}
 
@@ -2300,7 +2300,7 @@ deleted_content = |content, change| {
 			}
 		}
 	}
-	List.concat($out, changed($gone, Deletion, change))
+	List.concat($out, tracked_content($gone, Deletion, change))
 }
 
 # Blocks removed untracked as accepting their tracked deletion removes them:
