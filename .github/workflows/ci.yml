@@ -22,13 +22,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: lukewilliamboswell/roc-automation/actions/setup-blueprint@2b0ffc9c556f465759ca81055bb819c7e15624eb
+      - uses: lukewilliamboswell/roc-automation/actions/setup-blueprint@5972e4b0211283afbe4dc159477dc81e0975ac76
         with:
           cache: 'true'
           cache-workload: check
-      - uses: lukewilliamboswell/roc-automation/actions/setup-roc-nightly@dd30a5dd576973b6e224db70d96e3e12c96bcc95
+      - uses: lukewilliamboswell/roc-automation/actions/setup-roc@5972e4b0211283afbe4dc159477dc81e0975ac76
         with:
-          nightly-tag: ${{ env.PACKAGE_COMPILER }}
+          version: ${{ env.PACKAGE_COMPILER }}
       # xmllint validates every written part against the ECMA-376 schemas.
       - run: sudo apt-get install -y --no-install-recommends libxml2-utils
       # The ledger-pinned standards downloads, keyed by the ledger that pins them.
@@ -46,14 +46,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: lukewilliamboswell/roc-automation/actions/setup-blueprint@2b0ffc9c556f465759ca81055bb819c7e15624eb
+      - uses: lukewilliamboswell/roc-automation/actions/setup-blueprint@5972e4b0211283afbe4dc159477dc81e0975ac76
         with:
           cache: 'true'
           cache-workload: libreoffice
       # The lane's pass-through cases write the documents LibreOffice reads back.
-      - uses: lukewilliamboswell/roc-automation/actions/setup-roc-nightly@dd30a5dd576973b6e224db70d96e3e12c96bcc95
+      - uses: lukewilliamboswell/roc-automation/actions/setup-roc@5972e4b0211283afbe4dc159477dc81e0975ac76
         with:
-          nightly-tag: ${{ env.PACKAGE_COMPILER }}
+          version: ${{ env.PACKAGE_COMPILER }}
       # The distribution's LibreOffice; the lane prints the version it compared against.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-writer
       - run: blueprint run libreoffice

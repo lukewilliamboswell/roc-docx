@@ -1,0 +1,32 @@
+= roc-docx 0.4.1
+
+roc-docx now uses roc-zip 0.3.0-rc7, the same version as roc-xlsx
+0.3.0-rc1. Sharing one ZIP implementation avoids a Roc 0.1.0 compiler
+crash seen on Windows when checking both packages with an empty cache.
+
+The document API is unchanged. Private helpers and local variables have
+new names to avoid duplicate definition warnings on newer Roc compilers.
+The examples use basic-cli 0.29.0.
+
+== Upgrade an application
+
+Replace the package URL in your application header.
+
+[source,roc]
+----
+app [main!] {
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
+	docx: "{package-url}",
+}
+----
+
+== Compiler compatibility
+
+Use Roc 0.1.0. On Linux x86-64, all eight examples pass with its default
+development build. Release verification uses `nightly-2026-11-27-f79ae91`.
+
+Avoid the default development build on `nightly-2026-12-22-a966966`.
+Four examples crash. The report example prints empty header and footer
+text when it queries the document in memory, though the saved file
+matches the Roc 0.1.0 output byte for byte. With `--specialize=yes`, all
+eight examples pass on that nightly.

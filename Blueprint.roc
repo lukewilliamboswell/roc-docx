@@ -1,6 +1,6 @@
 # Development environment and tasks for roc-docx, realised by roc-blueprint.
 #
-#     blueprint run check              # everything a pull request must pass
+#     blueprint run check              # Main pull request checks
 #     blueprint run <task>             # one of the checks on its own; `blueprint tasks` lists them
 #     blueprint update                 # refresh Blueprint.lock after changing a recipe
 #
@@ -8,7 +8,7 @@
 # by a contributor's PATH; nothing here fetches it. `roc-stable` is a fixed
 # nightly for the repository's own scripts, and the oracle adapters run on the
 # host's python3 and xmllint with a fetched pandoc.
-app [config] { pf: platform "https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.15.0-rc.1/FwWWY6PczB7QsUoWKgaLTuBGGajLjfA4MhaLD36sJxrN.tar.zst" }
+app [config] { pf: platform "https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.16.0/AaHvGQD7YiPWwCoFP2yodtMvyXCX7paXPngb6gCFCtG3.tar.zst" }
 
 import pf.Config
 import pf.Recipes
@@ -20,7 +20,7 @@ config = [
 	# The package, examples and fuzz targets: checked with the release compiler.
 	Environment("package", [Expect(["roc"])]),
 	# Repository scripts run on a fixed compiler so they keep working while the package is broken.
-	Environment("tools", [Extend("package"), Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-11-27-f79ae91"))]), RocPackages(["https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst"])]),
+	Environment("tools", [Extend("package"), Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-11-27-f79ae91"))]), RocPackages(["https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst"])]),
 	# Oracle adapters: pandoc is fetched; xmllint and python3 come from the host.
 	Environment("oracle", [Programs([Fetch("pandoc", pandoc)]), Expect(["python3", "xmllint"])]),
 	# The LibreOffice lane: LibreOffice is found through SOFFICE or PATH by the adapter that needs it.
@@ -29,11 +29,11 @@ config = [
 	# Everything the check driver runs: the scripts' compiler, the oracle programs and the release utility.
 	Environment("dev", [Extend("tools"), Programs([Fetch("pandoc", pandoc), Fetch("release-package", release_package)]), Expect(["python3", "xmllint"])]),
 	# The manual and its API reference, which `roc docs` generates with the release compiler.
-	Environment("docs", [Extend("package"), Programs([Fetch("roc-docs", Recipes.file("https://github.com/lukewilliamboswell/roc-automation/releases/download/tools-0.12.0/roc-docs-{system}"))]), Expect(["realpath", "sh"])]),
+	Environment("docs", [Extend("package"), Programs([Fetch("roc-docs", Recipes.file("https://github.com/lukewilliamboswell/roc-automation/releases/download/tools-0.15.0/roc-docs-{system}"))]), Expect(["realpath", "sh"])]),
 	Environment("release", [Programs([Fetch("release-package", release_package)]), Expect(["roc", "git", "gh", "tar", "unzip", "zip", "chmod", "touch", "env"])]),
 	Environment("release-test", [Programs([Fetch("release-package", release_package)]), Expect(["roc"])]),
 	Shell("default", [Use("dev")]),
-	# Everything a pull request must pass; the shared release workflow runs it too.
+	# The shared release workflow runs the main checks too.
 	Task("check", [Use("dev"), Run(["scripts/check_all.roc"])]),
 	Task("fmt", [Use("package"), Run(["roc", "fmt", "--check", "package", "examples", "fuzz", "bench", "tests", "playground"])]),
 	Task("fmt-scripts", [Use("tools"), Run(["roc-stable", "fmt", "--check", "scripts"])]),
@@ -69,7 +69,7 @@ libreoffice_lane : Str
 libreoffice_lane = "roc tests/main.roc && python3 -I oracle/compare_snapshots.py --lane pandoc,libreoffice,package tests/fixtures && python3 -I oracle/compare_snapshots.py --written libreoffice tests/fixtures .roc-docx/passthrough && python3 -I oracle/compare_snapshots.py --lane libreoffice,package .roc-docx/generated && python3 -I oracle/compare_snapshots.py --lane libreoffice,package .roc-docx/review && python3 -I oracle/compare_snapshots.py --lane libreoffice,package .roc-docx/redline"
 
 release_package : System -> Config.Download
-release_package = Recipes.file("https://github.com/lukewilliamboswell/roc-automation/releases/download/tools-0.12.0/release-package-{system}")
+release_package = Recipes.file("https://github.com/lukewilliamboswell/roc-automation/releases/download/tools-0.15.0/release-package-{system}")
 
 # pandoc produces the regenerable fixtures and reads documents as a semantic oracle.
 pandoc : System -> Config.Download
