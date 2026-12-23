@@ -1,30 +1,33 @@
 = Contribute to roc-docx
 
-This chapter is for anyone changing the repository. Read the
-xref:architecture.adoc#architecture[architecture] first: it is the enduring
-design, and a change that conflicts with it changes the design in the same
-pull request or does not land.
+Read the xref:architecture.adoc#architecture[architecture] before you
+change the repository. If a new requirement changes the design, ask the
+maintainer first and update the architecture in the same pull request.
 
 == Set up
 
-Install `blueprint` as the
-https://lukewilliamboswell.github.io/roc-blueprint/getting-started.html[roc-blueprint guide]
-describes and put the compiler named by `PACKAGE_COMPILER` in the CI workflow on your `PATH` as `roc`. The machine
-also needs `python3` and `xmllint` (libxml2) for the schema oracle. Blueprint
-fetches everything else by digest: the repository's fixed tooling compiler,
-pandoc and the shared release utility. LibreOffice is needed only for the
-LibreOffice lane and is found through `SOFFICE`, `PATH` or the macOS
+Install https://lukewilliamboswell.github.io/roc-blueprint/getting-started.html[Blueprint].
+Find `PACKAGE_COMPILER` in `.github/workflows/ci.yml` and put that Roc
+nightly on your `PATH` as `roc`. Install `python3` and `xmllint` (libxml2)
+for the schema checks. Only the LibreOffice checks need LibreOffice.
+The adapter looks for it via `SOFFICE`, on `PATH` or in the macOS
 application bundle.
 
-When updating the tooling compiler, change its recipe in `Blueprint.roc`
-and the matching pins in `scripts/`, then run `blueprint update` to record
-the published digests for every supported system. Keep application entry
-points on the platform's `OsStr` argument type; convert an argument to a
-`Path` at the filesystem boundary. The package itself has no compiler pin.
-To update the release compiler, change the matching tags in the CI,
-documentation and release workflows together. Check the full suite,
-including allocation ceilings and both independent readers.
-The scheduled compatibility workflow continues tracking the latest nightly.
+Blueprint fetches the script compiler, pandoc, the manual renderer and
+the release utility. It verifies each download against `Blueprint.lock`.
+After changing a recipe in `Blueprint.roc`, run `blueprint update` and
+review the lockfile diff for every supported system.
+
+== Update the compilers
+
+For the script compiler, update the `roc-stable` recipe and the matching
+pins in `scripts/`. Keep application entry points on the platform's
+`OsStr` argument type and convert arguments to `Path` at the filesystem
+boundary.
+
+For the release compiler, update the CI, documentation and release
+workflows together. Run `blueprint run check` and `blueprint run libreoffice`
+with that compiler on your `PATH`. The package has no compiler pin.
 
 == Check a published release on the nightly
 
@@ -51,11 +54,11 @@ the dashboard's observed roc-automation main revision.
 
 [source,sh]
 ----
-blueprint run check      # everything a pull request must pass
+blueprint run check      # run the main checks
 blueprint tasks          # each check on its own, and the fixture and release tasks
 ----
 
-`check` runs these in order and reports every failure, not just the first:
+`check` runs these in order and reports all failures.
 
 [cols="1,3",options="header"]
 |===
