@@ -18,6 +18,10 @@ the release utility. It verifies each download against `Blueprint.lock`.
 After changing a recipe in `Blueprint.roc`, run `blueprint update` and
 review the lockfile diff for every supported system.
 
+Use the same release URL for a dependency in all current examples,
+scripts and manual chapters. Each release note keeps the URLs for its
+own release. The linter checks each note for conflicting pins.
+
 == Update the compilers
 
 For the script compiler, update the `roc-stable` recipe and the matching
@@ -625,7 +629,9 @@ blueprint run playground-specs  # native specs, including real worker jobs
 blueprint run playground-test   # Roc expects
 ----
 
-The tasks use the published `signals.roc` entry point. The tests and a browser
+Run the playground through Blueprint. The wrapper uses `--replace-dep`
+to run the signals tool with the same basic-cli release as the rest of
+the repository. The tests and a browser
 smoke build run in `check`. The `playground` task builds the deployment files.
 The Signals tool supplies the runtime and worker matching its release,
 rewrites page URLs to hashed assets, and manages the compiler's supported
