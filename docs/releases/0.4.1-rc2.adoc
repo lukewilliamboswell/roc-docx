@@ -23,6 +23,7 @@ Use Roc 0.1.0. On Linux x86-64, all eight examples pass with its default
 development build. Release verification uses `nightly-2026-11-27-f79ae91`.
 
 Avoid the default development build on `nightly-2026-12-22-a966966`.
-Four examples crash and the report example returns empty header and
-footer text. With `--specialize=yes`, all eight examples pass on that
-nightly.
+Four examples crash. The report example prints empty header and footer
+text when it queries the document in memory, though the saved file
+matches the Roc 0.1.0 output byte for byte. With `--specialize=yes`, all
+eight examples pass on that nightly.
