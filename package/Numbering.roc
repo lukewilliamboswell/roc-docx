@@ -182,18 +182,20 @@ Numbering :: {
 				_ => {}
 			}
 		}
+		instances = $instances
+		definitions = $definitions
 		missing = $order.keep_oks(
 			|id| {
-				found = $instances.get(id) ? |_| Present
+				found = instances.get(id) ? |_| Present
 				Definition(definition_id) = found.definition
-				if $definitions.contains(definition_id) {
+				if definitions.contains(definition_id) {
 					Err(Present)
 				} else {
 					Ok(MissingDefinition({ instance: id, definition: definition_id }))
 				}
 			},
 		)
-		{ numbering: { definitions: $definitions, instances: $instances, style_links: $style_links }, diagnostics: List.concat($diagnostics, missing) }
+		{ numbering: { definitions, instances, style_links: $style_links }, diagnostics: List.concat($diagnostics, missing) }
 	}
 
 	## The numbering table of a document without a numbering part.

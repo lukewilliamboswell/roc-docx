@@ -1,0 +1,38 @@
+= roc-docx 0.4.1
+
+Use `Build.image` to embed PNG or JPEG bytes in a document. Specify the
+display size in English Metric Units (914,400 per inch) and supply
+alternative text in `description`. Keep the returned document and put
+the returned inline in a paragraph. You can reuse it in several places.
+
+`Build.bookmark` and `Build.internal_link` connect passages within a
+document. Paragraphs now accept spacing, indentation, pagination controls,
+borders and shading. Tables and cells accept borders, shading and cell
+margins. You can also set the table style and width, align cell contents
+vertically and keep rows together across page breaks.
+
+== Upgrade an application
+
+Replace the package URL in your application header.
+
+[source,roc]
+----
+app [main!] {
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
+	docx: "{package-url}",
+}
+----
+
+Existing builder calls using defaults still work. If you construct
+property records directly, add `cell_margins: Document.no_cell_margins`
+to table properties, `margins: Document.no_cell_margins` to cell
+properties and `cant_split: Unset` to row properties. The reader now
+exposes these settings in the model, including previous values in
+tracked property changes.
+
+== Compiler compatibility
+
+Release verification uses `nightly-2026-11-27-f79ae91`. The package uses
+roc-parser 10.0.0 and roc-zip 0.3.0-rc8, which includes roc-deflate
+0.6.0-rc5. These versions fix compilation errors on
+`nightly-2026-12-28-23ebd0a`. The examples use basic-cli 0.29.0.

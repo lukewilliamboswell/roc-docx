@@ -1,5 +1,5 @@
 app [main!] {
-	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
 	docx: "../package/main.roc",
 }
 
@@ -77,6 +77,7 @@ main! = |_args| {
 		{ name: "set-properties", outcome: done(retitled(reviewed)) },
 		{ name: "new-document", outcome: done(new_lease({})) },
 		{ name: "build", outcome: done(tenancy_notice({})) },
+		{ name: "image", outcome: done(illustrated(Opc.part_bytes(Opc.open(report, {})?, "/word/media/image1.png")?)) },
 		{ name: "footer", outcome: done(footer_added(Docx.new_document({})?)) },
 		{ name: "odd-even-first", outcome: done(pages_headed(Docx.new_document({})?)) },
 		{ name: "section", outcome: done(Ok(annexed(Docx.new_document({})?))) },
@@ -549,14 +550,57 @@ tenancy_notice = |{}| {
 		noted.document,
 		[
 			Build.paragraph({ style: Heading(1) }, [Build.text("Tenancy notice", {})]),
-			Build.paragraph({}, [Build.text("The rent is ", {}), Build.text("due monthly", { bold: On }), noted.reference, Build.text(". See ", {}), Build.link("https://example.org/tenancy", [Build.text("the terms", {})]), Build.text(".", {})]),
+			Build.paragraph(
+				{},
+				[
+					Build.text("The rent is ", {}),
+					Build.text("due monthly", { bold: On }),
+					noted.reference,
+					Build.text(". See ", {}),
+					Build.link("https://example.org/tenancy", [Build.text("the terms", {})]),
+					Build.text(" and the ", {}),
+					Build.internal_link("schedule", [Build.text("payment schedule", {})]),
+					Build.text(".", {}),
+				],
+			),
 			Build.list_item({}, [Build.text("Rent", {})]),
 			Build.list_item({ list: Numbered, level: 1 }, [Build.text("Give notice", {})]),
-			Build.table({ widths: [3000, 6026], header_rows: 1 }, [[cell("Item", {}), cell("Due", {})], [cell("Rent", {}), cell("Monthly", {})]]),
+			Build.paragraph(
+				{ keep_next: On, spacing: { ..Document.no_paragraph_properties.spacing, after: Twips(60) } },
+				Build.bookmark("schedule", [Build.text("Payment schedule", { bold: On })]),
+			),
+			Build.table(
+				{ widths: [3000, 6026], header_rows: 1 },
+				[
+					[cell("Item", { vertical_align: Center }), cell("Due", { vertical_align: Center })],
+					[cell("Rent", {}), cell("Monthly", {})],
+				],
+			),
 		],
 	)
 	bytes = Docx.to_bytes(document)?
 	# end::build[]
+	Ok(bytes)
+}
+
+illustrated : List(U8) -> Try(List(U8), _)
+illustrated = |png| {
+	# tag::image[]
+	created = Docx.new_document({})?
+	logo = Build.image(
+		created,
+		{
+			bytes: png,
+			format: Png,
+			width: 914400,
+			height: 914400,
+			name: "Logo",
+			description: "Company logo",
+		},
+	)?
+	document = Build.append(logo.document, [Build.paragraph({}, [logo.inline])])
+	bytes = Docx.to_bytes(document)?
+	# end::image[]
 	Ok(bytes)
 }
 

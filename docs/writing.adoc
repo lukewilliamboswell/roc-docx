@@ -76,8 +76,8 @@ field names what differs:
 include::../tests/manual.roc[tag=write-options,indent=0]
 ----
 
-* `compression` is how hard the parts written from the model or from their
-  trees are compressed: `Fastest`, `Balanced`, the default, or `Smallest`.
+* `compression` controls how hard the writer compresses new image bytes
+  and parts written from the model or their trees: `Fastest`, `Balanced`, the default, or `Smallest`.
   A part copied from the document's archive, such as an image, keeps the
   bytes it was stored with, and a part that compression would not make
   smaller is stored as it is.
@@ -207,7 +207,9 @@ relationships alone:
   one of the header or footer kind. When the part has none, a relationship
   is added as `rId` with the lowest number, from the count of relationships
   up, that no relationship uses. A picture's drawing embeds that
-  relationship and takes its size from the model.
+  relationship and takes its size from the model. Inline pictures take
+  a fresh drawing identifier at each placement, avoiding identifiers of
+  preserved drawings such as floating pictures.
 * A note reference takes the identifier of the note at its place.
 * Word's paragraph and row identifiers, `w14:paraId` and `w14:textId`, are
   not part of the model and are not written in the body, notes, headers or

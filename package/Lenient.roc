@@ -164,7 +164,7 @@ Lenient :: [].{
 	## full U64 model range. A negative rounded value cannot be held.
 	unsigned_measure : Str -> Try(U64, [NotNumber])
 	unsigned_measure = |text| {
-		read = magnitude(text, 1, Unsigned)?
+		read = scaled_magnitude(text, 1, Unsigned)?
 		if read.negative and read.amount != 0 {
 			Err(NotNumber)
 		} else {
@@ -177,15 +177,15 @@ MeasureRange : [Narrow, Signed, Unsigned]
 
 signed_decimal : Str, U64, MeasureRange -> Try({ value : I64, exact : Bool }, [NotNumber])
 signed_decimal = |text, factor, range| {
-	read = magnitude(text, factor, range)?
+	read = scaled_magnitude(text, factor, range)?
 	# Apply the sign before reinterpreting the bits so I64.lowest does not
 	# need to be negated as a signed integer.
 	bits = if (read.negative) (0.U64).minus_wrap(read.amount) else read.amount
 	Ok({ value: bits.to_i64_wrap(), exact: read.exact })
 }
 
-magnitude : Str, U64, MeasureRange -> Try({ amount : U64, negative : Bool, exact : Bool }, [NotNumber])
-magnitude = |text, factor, range| {
+scaled_magnitude : Str, U64, MeasureRange -> Try({ amount : U64, negative : Bool, exact : Bool }, [NotNumber])
+scaled_magnitude = |text, factor, range| {
 	bytes = text.to_utf8()
 	first = bytes.first() ?? 0
 	negative = first == '-'

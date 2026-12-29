@@ -703,8 +703,8 @@ comment = |variant, place, parent| {
 		Ok(found) => Date(found)
 		Err(_) => Unset
 	}
-	cell = Cell({ properties: { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: [paragraph([text("in a cell")])] })
-	table = Table({ properties: { style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(2000)], content: [Row({ properties: { header: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }, content: [cell] })] })
+	cell = Cell({ properties: { width: Unset, margins: Document.no_cell_margins, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: [paragraph([text("in a cell")])] })
+	table = Table({ properties: { cell_margins: Document.no_cell_margins, style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(2000)], content: [Row({ properties: { header: Unset, cant_split: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }, content: [cell] })] })
 	name = "note${place.to_str()}"
 	content = pick(
 		[

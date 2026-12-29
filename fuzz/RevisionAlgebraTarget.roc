@@ -472,10 +472,10 @@ said = |properties, words| Paragraph({ properties, content: [Run({ properties: D
 # A table of one row of two cells, for inserting.
 new_table : Document.Block
 new_table = {
-	no_row = { header: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }
-	no_cell = { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }
+	no_row = { header: Unset, cant_split: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }
+	no_cell = { width: Unset, margins: Document.no_cell_margins, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }
 	cell = |words| Cell({ properties: no_cell, content: [said(Document.no_paragraph_properties, words)] })
-	Table({ properties: { style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(1000), Column(1000)], content: [Row({ properties: no_row, content: [cell("x"), cell("y")] })] })
+	Table({ properties: { cell_margins: Document.no_cell_margins, style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(1000), Column(1000)], content: [Row({ properties: no_row, content: [cell("x"), cell("y")] })] })
 }
 
 # A block with every two neighbouring runs of the same properties joined into
@@ -667,11 +667,11 @@ moved = |state, side| {
 tabled : Building, U64 -> Building
 tabled = |state, variant| {
 	by = Tracked({ author: "Ada", date: Date(stamp), preserved: [] })
-	no_row = { header: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }
-	no_cell = { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }
+	no_row = { header: Unset, cant_split: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }
+	no_cell = { width: Unset, margins: Document.no_cell_margins, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }
 	cell = |revision, words| Cell({ properties: { ..no_cell, revision }, content: [paragraph(Document.no_paragraph_properties, [run(words)])] })
 	row = |properties, cells| Row({ properties, content: cells })
-	table = |rows| Table({ properties: { style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(1000), Column(1000)], content: rows })
+	table = |rows| Table({ properties: { cell_margins: Document.no_cell_margins, style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(1000), Column(1000)], content: rows })
 	plain = row(no_row, [cell(Unset, "r")])
 	(tracked, final, original) = match variant % 3 {
 		0 => (table([plain, row({ ..no_row, inserted: by }, [cell(Unset, "ri")])]), table([plain, row(no_row, [cell(Unset, "ri")])]), table([plain]))

@@ -150,29 +150,29 @@ program_unit : List(U8)
 program_unit = [0, 99, 140, 27, 23, 42, 55, 5, 5]
 
 # Exact ceilings: the allocations of every measured region of an example,
-# measured on nightly-2026-11-10-f7d1f19 with roc-fuzz 0.6.0.
+# updated for the nominal XML names and diagnostics of roc-parser 10.
 examples_by_program : List({ program : List(U8), allocations : U64 })
 examples_by_program = [
-	{ program: small_program, allocations: 234 },
-	{ program: large_program, allocations: 2_717 },
+	{ program: small_program, allocations: 227 },
+	{ program: large_program, allocations: 2_768 },
 ]
 
 fixtures : List({ name : Str, bytes : List(U8), allocations : U64 })
 fixtures = [
-	{ name: "pandoc-basics", bytes: pandoc_basics, allocations: 12_464 },
-	{ name: "pandoc-comments", bytes: pandoc_comments, allocations: 11_801 },
-	{ name: "pandoc-lists", bytes: pandoc_lists, allocations: 13_711 },
-	{ name: "pandoc-notes", bytes: pandoc_notes, allocations: 11_540 },
-	{ name: "pandoc-review", bytes: pandoc_review, allocations: 13_272 },
-	{ name: "pandoc-revisions", bytes: pandoc_revisions, allocations: 11_538 },
-	{ name: "pandoc-tables", bytes: pandoc_tables, allocations: 12_816 },
-	{ name: "libreoffice-basics", bytes: libreoffice_basics, allocations: 10_774 },
-	{ name: "libreoffice-comments", bytes: libreoffice_comments, allocations: 10_396 },
-	{ name: "libreoffice-lists", bytes: libreoffice_lists, allocations: 15_963 },
-	{ name: "libreoffice-notes", bytes: libreoffice_notes, allocations: 10_465 },
-	{ name: "libreoffice-review", bytes: libreoffice_review, allocations: 14_122 },
-	{ name: "libreoffice-revisions", bytes: libreoffice_revisions, allocations: 10_029 },
-	{ name: "libreoffice-tables", bytes: libreoffice_tables, allocations: 15_498 },
+	{ name: "pandoc-basics", bytes: pandoc_basics, allocations: 24_913 },
+	{ name: "pandoc-comments", bytes: pandoc_comments, allocations: 23_747 },
+	{ name: "pandoc-lists", bytes: pandoc_lists, allocations: 27_889 },
+	{ name: "pandoc-notes", bytes: pandoc_notes, allocations: 23_300 },
+	{ name: "pandoc-review", bytes: pandoc_review, allocations: 26_775 },
+	{ name: "pandoc-revisions", bytes: pandoc_revisions, allocations: 23_334 },
+	{ name: "pandoc-tables", bytes: pandoc_tables, allocations: 25_759 },
+	{ name: "libreoffice-basics", bytes: libreoffice_basics, allocations: 20_912 },
+	{ name: "libreoffice-comments", bytes: libreoffice_comments, allocations: 20_203 },
+	{ name: "libreoffice-lists", bytes: libreoffice_lists, allocations: 32_372 },
+	{ name: "libreoffice-notes", bytes: libreoffice_notes, allocations: 20_324 },
+	{ name: "libreoffice-review", bytes: libreoffice_review, allocations: 28_079 },
+	{ name: "libreoffice-revisions", bytes: libreoffice_revisions, allocations: 19_654 },
+	{ name: "libreoffice-tables", bytes: libreoffice_tables, allocations: 31_665 },
 ]
 
 # The tree a program of bytes describes. Each byte is one step: its low

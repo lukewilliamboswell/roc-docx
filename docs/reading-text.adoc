@@ -363,16 +363,22 @@ The properties are those the document states on the table, row or cell
 itself. A table's style contributes more, and `style` names it by its
 identifier in the document's styles:
 
-* a table has its `style`, its preferred `width`, its `borders` and its
-  `shading`;
+* a table has its `style`, its preferred `width`, its `borders`, its
+  `shading` and its default `cell_margins`;
 * each grid column is `Column(width)` in twips;
 * a row says whether it is a `header` row, repeated at the top of each page,
-  and how many grid columns it skips before its first cell (`grid_before`)
+  whether to keep it on one page (`cant_split`), and how many grid columns
+  it skips before its first cell (`grid_before`)
   and after its last (`grid_after`);
 * a cell has its preferred `width`, the grid columns it `span`s, its
   vertical `merge` with the cell above (`Restart` starts a merged cell,
-  `Continue` is covered by the one above), its `borders`, its `shading` and
-  the vertical `alignment` of its content.
+  `Continue` is covered by the one above), its `borders`, its `shading`,
+  its own `margins` and the vertical `alignment` of its content.
+
+Each margin is a width. Alongside `top` and `bottom`, the model keeps
+`start` and `end` (relative to the writing direction) separate from
+`left` and `right`. A cell reports only its own overrides. A margin
+group with a repeated edge stays whole in `preserved`.
 
 A width is `Auto`, `Nil`, `Twips(n)` or `Fiftieths(n)`, a share of the
 available width in fiftieths of a per cent. A border names its `edge`, its

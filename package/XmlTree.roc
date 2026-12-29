@@ -11,7 +11,7 @@
 ## with a prefix chosen by a fixed rule, declared once on the root, so the
 ## same tree always gives the same bytes.
 import parser.Xml
-import parser.XmlNs
+import parser.Parser
 import Limits
 
 XmlTree :: [].{
@@ -139,7 +139,7 @@ XmlTree :: [].{
 	parse_split : List(U8), Limits, (Name, Name -> Bool), s, (s, Name, List(Attribute) -> { state : s, kept : [Keep(List(Attribute)), Drop] }), (s, Node -> s) -> Try({ tree : Node, state : s }, ReadError)
 	parse_split = |bytes, limits, splits, state, keep, step| {
 		text = Str.from_utf8(bytes) ? |_| XmlNotUtf8
-		var $reader = XmlNs.reader(text, reader_props(limits)) ? read_error
+		var $reader = Xml.Namespaced.reader(text, reader_props(limits)) ? read_error
 		var $frames = List.with_capacity(16)
 		var $nodes = List.with_capacity(16)
 		var $state = state
@@ -162,7 +162,8 @@ XmlTree :: [].{
 					$reader = rest
 				}
 
-				Event(Start(start), rest) if $split == Inside and $frames.len() >= 2 => {
+				Event(Start(tag), rest) if $split == Inside and $frames.len() >= 2 => {
+					start = opened(tag)
 					decided = keep($state, start.name, start.attributes)
 					$state = decided.state
 					match decided.kept {
@@ -177,7 +178,8 @@ XmlTree :: [].{
 					$reader = rest
 				}
 
-				Event(Start(start), rest) => {
+				Event(Start(tag), rest) => {
+					start = opened(tag)
 					if $split == Before and $frames.len() == 1 {
 						match $frames.first() {
 							Ok(root) if splits(root.start.name, start.name) => {
@@ -247,13 +249,13 @@ XmlTree :: [].{
 	scan : List(U8), Limits, s, (s, Event -> s) -> Try(s, ReadError)
 	scan = |bytes, limits, state, step| {
 		text = Str.from_utf8(bytes) ? |_| XmlNotUtf8
-		var $reader = XmlNs.reader(text, reader_props(limits)) ? read_error
+		var $reader = Xml.Namespaced.reader(text, reader_props(limits)) ? read_error
 		var $state = state
 		var $reading = Bool.True
 		while $reading {
 			match $reader.next() {
 				Event(Start(start), rest) => {
-					$state = step($state, Start({ name: start.name, attributes: start.attributes }))
+					$state = step($state, Start({ name: xml_name(start.name), attributes: start.attributes.map(xml_attribute) }))
 					$reader = rest
 				}
 
@@ -306,8 +308,7 @@ XmlTree :: [].{
 	render = |root| {
 		default = part_default(root)
 		plan = plan_prefixes(needed_prefixes(root, default))
-		written = XmlNs.render({ declaration: Err(Missing), root: canonical(root, default, plan) }, { declaration: Standalone }) ? write_error
-		Ok(written.to_utf8())
+		Xml.Namespaced.encode({ declaration: Err(Missing), root: canonical(root, default, plan) }, { declaration: Standalone }).map_err(write_error)
 	}
 
 	## The same tree without prefixes or declarations, so that two trees
@@ -369,22 +370,50 @@ XmlTree :: [].{
 reader_props : Limits -> Xml.ReaderProps
 reader_props = |limits| { max_depth: limits.max_xml_depth, max_elements: limits.max_xml_elements, max_attributes: limits.max_xml_attributes }
 
+# Keep the parser's nominal names private to this boundary.
+xml_name : Xml.Namespaced.Name -> XmlTree.Name
+xml_name = |{ namespace, local, prefix }| { namespace, local, prefix }
+
+xml_attribute : Xml.Namespaced.Attribute -> XmlTree.Attribute
+xml_attribute = |{ name, value }| { name: xml_name(name), value }
+
+opened : { name : Xml.Namespaced.Name, attributes : List(Xml.Namespaced.Attribute), bindings : List(XmlTree.Binding) } -> { name : XmlTree.Name, attributes : List(XmlTree.Attribute), bindings : List(XmlTree.Binding) }
+opened = |{ name, attributes, bindings }| { name: xml_name(name), attributes: attributes.map(xml_attribute), bindings }
+
 # The dependency's read errors, in the package's words.
-read_error : XmlNs.ReadError -> XmlTree.ReadError
-read_error = |error|
-	match error {
-		InvalidXml({ line, column, message }) => MalformedXml({ message, line, column })
-		InvalidNamespace({ problem, line, column }) => NamespaceError({ problem, line, column })
-		LimitExceeded({ limit: Depth, max, line, column }) => XmlTooDeep({ max, line, column })
-		LimitExceeded({ limit: Elements, max, line, column }) => TooManyXmlElements({ max, line, column })
-		LimitExceeded({ limit: Attributes, max, line, column }) => TooManyXmlAttributes({ max, line, column })
+read_error : Xml.Namespaced.ReadError -> XmlTree.ReadError
+read_error = |error| {
+	location = match error {
+		InvalidXml(detail) => detail.location
+		InvalidNamespace(detail) => detail.location
 	}
+	{ line, column } = Parser.Diagnostic.line_column(location) ?? { line: 1, column: 1 }
+	match error {
+		InvalidXml(detail) => match detail.problem {
+			LimitExceeded({ resource: Depth, max, .. }) => XmlTooDeep({ max, line, column })
+			LimitExceeded({ resource: Elements, max, .. }) => TooManyXmlElements({ max, line, column })
+			LimitExceeded({ resource: Attributes, max, .. }) => TooManyXmlAttributes({ max, line, column })
+			problem => MalformedXml({ message: Str.inspect(problem), line, column })
+		}
+		InvalidNamespace(detail) => {
+			problem = match detail.problem {
+				DuplicateAttribute(name) => DuplicateAttribute(xml_name(name))
+				UndeclaredPrefix(prefix) => UndeclaredPrefix(prefix)
+				ReservedPrefix(prefix) => ReservedPrefix(prefix)
+				ReservedNamespace(uri) => ReservedNamespace(uri)
+				EmptyNamespace(prefix) => EmptyNamespace(prefix)
+				NotAQName(name) => NotAQName(name)
+			}
+			NamespaceError({ problem, line, column })
+		}
+	}
+}
 
 # The dependency's render errors, in the package's words.
-write_error : [Unrenderable({ problem : XmlNs.RenderProblem, path : List(Str) })] -> XmlTree.WriteError
+write_error : [Unrenderable(Parser.Diagnostic(Xml.Namespaced.EncodeProblem))] -> XmlTree.WriteError
 write_error = |error|
 	match error {
-		Unrenderable({ problem, path }) =>
+		Unrenderable({ problem, path, .. }) =>
 			XmlUnwritable({
 				problem: match problem {
 					InvalidName(name) => InvalidName(name)
@@ -392,7 +421,12 @@ write_error = |error|
 					UnboundNamespace(namespace) => UnknownNamespace(namespace)
 					DuplicateAttribute(name) => DuplicateAttribute(name)
 				},
-				path,
+				path: path.map(
+					|part| match part {
+						Key(name) => name
+						_ => Str.inspect(part)
+					},
+				),
 			})
 	}
 
@@ -562,7 +596,7 @@ is_reserved = |prefix|
 
 # The tree in the dependency's node type, with the prefixes and declarations
 # of `plan` and the values that name namespaces by prefix rewritten to them.
-canonical : XmlTree.Node, XmlTree.Namespace, Plan -> XmlNs.Node
+canonical : XmlTree.Node, XmlTree.Namespace, Plan -> Xml.Namespaced.Node
 canonical = |root, default, plan| {
 	var $pending = [Visit(root)]
 	var $scopes = List.with_capacity(16)
@@ -573,7 +607,7 @@ canonical = |root, default, plan| {
 		$pending = List.drop_last($pending, 1)
 		match next {
 			Visit(Text(content)) => {
-				text : XmlNs.Node
+				text : Xml.Namespaced.Node
 				text = Text(content)
 				$nodes = List.append($nodes, text)
 			}
@@ -594,20 +628,13 @@ canonical = |root, default, plan| {
 				inner = if (namespace == NoNamespace or namespace == default) namespace else outer
 				bindings = if (inner != outer) List.prepend(declared, { prefix: Default, namespace: inner }) else declared
 				prefix = if (namespace == default) Unprefixed else prefix_of(namespace, plan)
-				# Attributes already written as the plan writes them are kept as
-				# they are, so most elements copy nothing.
-				unchanged = element.attributes.all(|attribute| attribute.name.prefix == prefix_of(attribute.name.namespace, plan) and value_kind(element.name, attribute.name) == Plain)
-				attributes = if unchanged {
-					element.attributes
-				} else {
-					element.attributes.map(
-						|attribute| {
-							name: { namespace: attribute.name.namespace, local: attribute.name.local, prefix: prefix_of(attribute.name.namespace, plan) },
-							value: rewrite(element.name, attribute, scopes, |uri| written_prefix(uri, plan)),
-						},
-					)
-				}
-				$frames = List.append($frames, { name: { namespace, local: element.name.local, prefix }, bindings, attributes, first_child: $nodes.len(), default: inner })
+				attributes = element.attributes.map(
+					|attribute| {
+						name: Xml.Namespaced.Name.{ namespace: attribute.name.namespace, local: attribute.name.local, prefix: prefix_of(attribute.name.namespace, plan) },
+						value: if (value_kind(element.name, attribute.name) == Plain) attribute.value else rewrite(element.name, attribute, scopes, |uri| written_prefix(uri, plan)),
+					},
+				)
+				$frames = List.append($frames, { name: Xml.Namespaced.Name.{ namespace, local: element.name.local, prefix }, bindings, attributes, first_child: $nodes.len(), default: inner })
 				$pending = push_children(List.append($pending, Leave), element.children)
 			}
 
@@ -616,7 +643,7 @@ canonical = |root, default, plan| {
 				match $frames.last() {
 					Ok(frame) => {
 						$frames = List.drop_last($frames, 1)
-						node : XmlNs.Node
+						node : Xml.Namespaced.Node
 						node = Element({ name: frame.name, bindings: frame.bindings, attributes: frame.attributes, children: copy_from($nodes, frame.first_child) })
 						$nodes = List.append(truncate($nodes, frame.first_child), node)
 					}
@@ -863,6 +890,22 @@ expect {
 
 ## An undeclared prefix is a located namespace error.
 expect XmlTree.parse("<w:document/>".to_utf8(), {}) == Err(NamespaceError({ problem: UndeclaredPrefix("w"), line: 1, column: 1 }))
+
+## Two prefixes bound to the same namespace cannot distinguish attributes.
+expect {
+	xml = "<r xmlns:a='urn:test' xmlns:b='urn:test'>\n<x a:id='1' b:id='2'/></r>"
+	match XmlTree.parse(xml.to_utf8(), {}) {
+		Err(NamespaceError({ problem: DuplicateAttribute(name), line: 2, column: 1 })) => name.local == "id" and name.namespace == Uri("urn:test")
+		_ => Bool.False
+	}
+}
+
+## Encoding reports the full element path to a character XML forbids.
+expect {
+	element = |local, children| Element({ name: { namespace: NoNamespace, prefix: Unprefixed, local }, bindings: [], attributes: [], children })
+	tree = element("root", [element("child", [Text("\u(1)")])])
+	XmlTree.render(tree) == Err(XmlUnwritable({ problem: InvalidChar(1), path: ["root", "child"] }))
+}
 
 ## Malformed XML, including content after the root, is a located error.
 expect {

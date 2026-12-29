@@ -1,5 +1,5 @@
 ## Build a document's content: paragraphs, text, lists, tables, links,
-## footnotes, headers and footers, sections and properties.
+## images, footnotes, headers and footers, sections and properties.
 ##
 ## The constructors give model values, [Document.Block], [Document.Inline]
 ## and [Document.Cell], each from its content and a props record of options
@@ -11,7 +11,8 @@
 ## ```
 ##
 ## The document functions add what lives beside the body: [Build.append]
-## adds blocks to the body, [Build.footnote] a footnote, [Build.header] and
+## adds blocks to the body, [Build.image] an encoded image,
+## [Build.footnote] a footnote, [Build.header] and
 ## [Build.footer] the final section's header and footer, [Build.page_setup]
 ## and [Build.new_section] its page, and [Build.properties] the document's
 ## properties. Each part a document needs for them, such as the footnotes or
@@ -32,11 +33,19 @@ Build :: [].{
 	## heading's of level 1 to 6 (a level beyond 6 is 6, and 0 is 1) or a
 	## style by its identifier; how its lines are aligned, the document's
 	## default where `Unset`, `Justified` filling each line but the last; and
-	## whether it starts on a new page.
+	## how it breaks across pages. Spacing, indentation, borders and
+	## shading are the direct settings from [Document.ParagraphProperties].
 	Paragraph := {
 		style : [Normal, Heading(U8), Style(Str)] ?? Normal,
 		alignment : [Unset, Left, Center, Right, Justified] ?? Unset,
 		page_break_before : Document.OnOff ?? Unset,
+		keep_next : Document.OnOff ?? Unset,
+		keep_lines : Document.OnOff ?? Unset,
+		widow_control : Document.OnOff ?? Unset,
+		spacing : Document.Spacing ?? Document.no_paragraph_properties.spacing,
+		indentation : Document.Indentation ?? Document.no_paragraph_properties.indentation,
+		borders : List(Document.Border) ?? [],
+		shading : Document.Shading ?? Unset,
 	}
 
 	## How text is set: its character style by its identifier; bold, italic,
@@ -69,10 +78,19 @@ Build :: [].{
 	## and how many of its first rows are header rows, repeated at the top of
 	## each page the table runs onto. Without widths, the columns share
 	## 9,026 twips, the width of an A4 page between one-inch margins, as
-	## many as the widest row spans.
+	## many as the widest row spans. The preferred table width defaults
+	## to Auto. Use style Unset to inherit the default table style.
+	## `cant_split` applies to every row. Each cell can override the
+	## table's `cell_margins` with its own `margins`.
 	Table := {
+		style : [Unset, Style(Str)] ?? Style("TableGrid"),
+		width : Document.Width ?? Auto,
 		widths : List(U64) ?? [],
 		header_rows : U64 ?? 0,
+		cant_split : Document.OnOff ?? Unset,
+		cell_margins : Document.CellMargins ?? Document.no_cell_margins,
+		borders : List(Document.Border) ?? [],
+		shading : Document.Shading ?? Unset,
 	}
 
 	## How a cell is set: how many grid columns it spans, and whether it
@@ -81,6 +99,10 @@ Build :: [].{
 	Cell := {
 		span : U64 ?? 1,
 		merge : [Unset, Restart, Continue] ?? Unset,
+		borders : List(Document.Border) ?? [],
+		shading : Document.Shading ?? Unset,
+		vertical_align : [Unset, Top, Center, Bottom, Both] ?? Unset,
+		margins : Document.CellMargins ?? Document.no_cell_margins,
 	}
 
 	## A section's page: its paper, A4, US Letter, US Legal or a size in
@@ -132,7 +154,22 @@ Build :: [].{
 			Right => Aligned(Right)
 			Justified => Aligned(Both)
 		}
-		Paragraph({ properties: { ..Document.no_paragraph_properties, style, alignment, page_break_before: options.page_break_before }, content })
+		Paragraph({
+			properties: {
+				..Document.no_paragraph_properties,
+				style,
+				alignment,
+				page_break_before: options.page_break_before,
+				keep_next: options.keep_next,
+				keep_lines: options.keep_lines,
+				widow_control: options.widow_control,
+				spacing: options.spacing,
+				indentation: options.indentation,
+				borders: options.borders,
+				shading: options.shading,
+			},
+			content,
+		})
 	}
 
 	## A run of `value`, set as `options` says; a tab in it is a tab, and a
@@ -186,16 +223,17 @@ Build :: [].{
 	## relationship that names the address is added when the document is
 	## written.
 	link : Str, List(Document.Inline) -> Document.Inline
-	link = |url, content| {
-		styled = content.map(
-			|inline|
-				match inline {
-					Run(run) if run.properties.style == Unset => Run({ properties: { ..run.properties, style: Style("Hyperlink") }, content: run.content })
-					other => other
-				},
-		)
-		Hyperlink({ target: External(url), preserved: [], content: styled })
-	}
+	link = |url, content| hyperlink(External(url), content)
+
+	## A link to a bookmark in this document. Unstyled runs take the
+	## Hyperlink style as in [Build.link].
+	internal_link : Str, List(Document.Inline) -> Document.Inline
+	internal_link = |anchor, content| hyperlink(Internal(anchor), content)
+
+	## Mark the range of inlines named by a link's anchor.
+	bookmark : Str, List(Document.Inline) -> List(Document.Inline)
+	bookmark = |name, content|
+		List.concat([BookmarkStart(name)], content).append(BookmarkEnd(name))
 
 	## A field showing the number of the page it is on, as a header or
 	## footer shows it; Word and LibreOffice calculate it as they lay the
@@ -219,12 +257,25 @@ Build :: [].{
 			_ => List.append(content, empty_paragraph)
 		}
 		span = if (options.span > 1) Columns(options.span) else Unset
-		{ properties: { width: Unset, span, merge: options.merge, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: ended }
+		{
+			properties: {
+				width: Unset,
+				span,
+				merge: options.merge,
+				borders: options.borders,
+				shading: options.shading,
+				alignment: options.vertical_align,
+				margins: options.margins,
+				preserved: [],
+				revision: Unset,
+				change: [],
+			},
+			content: ended,
+		}
 	}
 
-	## A table in the Table Grid style, a thin line around every cell, of
-	## `rows` of cells in order, set as `options` says. Each cell is as wide
-	## as the grid columns it spans.
+	## A table of rows of cells, each as wide as the grid columns it spans.
+	## The default Table Grid style draws a thin line around every cell.
 	table : Table, List(List(Document.Cell)) -> Document.Block
 	table = |options, rows| {
 		spanned = |row| row.fold(0, |sum, one| sum + spans(one))
@@ -236,11 +287,45 @@ Build :: [].{
 		}
 		# Generated widths sum to at most 9026. When the entire supplied
 		# grid fits, its nonnegative spans fit as well.
-		if options.widths.is_empty() or widths.fold(0.U64, U64.plus_saturated) <= I64.highest.to_u64_wrap() {
-			table_content(rows, widths, options.header_rows, exact_width)
-		} else {
-			table_content(rows, widths, options.header_rows, preferred_width)
+		fits = options.widths.is_empty() or widths.fold(0.U64, U64.plus_saturated) <= I64.highest.to_u64_wrap()
+		width_for = if (fits) exact_width else preferred_width
+		var $content = List.with_capacity(rows.len())
+		var $index = 0.U64
+		for row in rows {
+			var $cells = List.with_capacity(row.len())
+			var $column = 0.U64
+			for one in row {
+				span = spans(one)
+				width = width_for(widths, $column, span)
+				$cells = List.append($cells, Cell({ ..one, properties: { ..one.properties, width } }))
+				$column = $column + span
+			}
+			row_properties = {
+				header: if ($index < options.header_rows) On else Unset,
+				cant_split: options.cant_split,
+				grid_before: Unset,
+				grid_after: Unset,
+				preserved: [],
+				inserted: Unset,
+				deleted: Unset,
+				change: [],
+			}
+			$content = List.append($content, Row({ properties: row_properties, content: $cells }))
+			$index = $index + 1
 		}
+		Table({
+			properties: {
+				style: options.style,
+				width: options.width,
+				cell_margins: options.cell_margins,
+				borders: options.borders,
+				shading: options.shading,
+				preserved: [],
+				change: [],
+			},
+			grid: widths.map(|width| Column(width)),
+			content: $content,
+		})
 	}
 
 	## The document with `blocks` at the end of its body, before the end of
@@ -264,6 +349,48 @@ Build :: [].{
 				List.append(List.concat(body.drop_last(final_count), blocks), Section(final))
 			},
 		)
+
+	## An encoded picture and its dimensions on the page, in English Metric
+	## Units (914,400 per inch). The caller supplies the actual format of
+	## the bytes and the alternative text in `description`.
+	Image := {
+		bytes : List(U8),
+		format : [Png, Jpeg],
+		width : U64,
+		height : U64,
+		name : Str ?? "",
+		description : Str ?? "",
+	}
+
+	## Attach the image once and place the returned run in one or more
+	## paragraphs. Each part that uses the image gets its own relationship.
+	image : Document, Image -> Try({ document : Document, inline : Document.Inline }, [InvalidImageSize({ width : U64, height : U64 })])
+	image = |document, options| {
+		size = { width: options.width, height: options.height }
+		# DrawingML ST_PositiveCoordinate bounds both dimensions.
+		limit = 27273042316900.U64
+		if size.width == 0 or size.height == 0 or size.width > limit or size.height > limit {
+			return Err(InvalidImageSize(size))
+		}
+		format = match options.format {
+			Png => { extension: "png", content_type: "image/png" }
+			Jpeg => { extension: "jpg", content_type: "image/jpeg" }
+		}
+		added = Document.with_new_binary_part(
+			document,
+			{
+				stem: "/word/media/image",
+				extension: format.extension,
+				content_type: format.content_type,
+				bytes: options.bytes,
+			},
+		)
+		picture = Picture({ media: added.name, size, drawing: inline_drawing(options) })
+		Ok({
+			document: added.document,
+			inline: Run({ properties: Document.no_run_properties, content: [picture] }),
+		})
+	}
 
 	## The document with a footnote of `content` after its footnotes, and a
 	## reference to it to place in a paragraph: a run in the footnote
@@ -478,6 +605,95 @@ region = |document, content, which, pages| {
 	}
 }
 
+# The picture fills its rectangle. The writer assigns the drawing identifier
+# for each placement and embeds the relationship of the part it appears in.
+inline_drawing : Build.Image -> XmlTree.Node
+inline_drawing = |options| {
+	base = "http://schemas.openxmlformats.org/drawingml/2006"
+	picture_uri = "${base}/picture"
+	node = |kind, content| {
+		vocabulary = match kind {
+			Placement(local) => { local, uri: "${base}/wordprocessingDrawing", prefix: "wp" }
+			Graphic(local) => { local, uri: "${base}/main", prefix: "a" }
+			Image(local) => { local, uri: picture_uri, prefix: "pic" }
+		}
+		Element({
+			name: { namespace: Uri(vocabulary.uri), local: vocabulary.local, prefix: Prefix(vocabulary.prefix) },
+			bindings: [],
+			attributes: content.attributes,
+			children: content.children,
+		})
+	}
+	plain = |{ local, value }| { name: { namespace: NoNamespace, local, prefix: Unprefixed }, value }
+	empty = { attributes: [], children: [] }
+	extent = [
+		plain({ local: "cx", value: options.width.to_str() }),
+		plain({ local: "cy", value: options.height.to_str() }),
+	]
+	name = plain({ local: "name", value: options.name })
+	properties = node(
+		Image("nvPicPr"),
+		{
+			attributes: [],
+			children: [
+				node(Image("cNvPr"), { attributes: [plain({ local: "id", value: "0" }), name], children: [] }),
+				node(Image("cNvPicPr"), empty),
+			],
+		},
+	)
+	fill = node(
+		Image("blipFill"),
+		{
+			attributes: [],
+			children: [
+				node(Graphic("blip"), empty),
+				node(Graphic("stretch"), { attributes: [], children: [node(Graphic("fillRect"), empty)] }),
+			],
+		},
+	)
+	shape = node(
+		Image("spPr"),
+		{
+			attributes: [],
+			children: [
+				node(
+					Graphic("prstGeom"),
+					{
+						attributes: [plain({ local: "prst", value: "rect" })],
+						children: [node(Graphic("avLst"), empty)],
+					},
+				),
+			],
+		},
+	)
+	picture = node(Image("pic"), { attributes: [], children: [properties, fill, shape] })
+	graphic = node(
+		Graphic("graphicData"),
+		{
+			attributes: [plain({ local: "uri", value: picture_uri })],
+			children: [picture],
+		},
+	)
+	placed = node(
+		Placement("inline"),
+		{
+			attributes: [],
+			children: [
+				node(Placement("extent"), { attributes: extent, children: [] }),
+				node(
+					Placement("docPr"),
+					{
+						attributes: [name, plain({ local: "descr", value: options.description })],
+						children: [],
+					},
+				),
+				node(Graphic("graphic"), { attributes: [], children: [graphic] }),
+			],
+		},
+	)
+	w("drawing", [], [placed])
+}
+
 # The name of a new part beside the main document, as Word names its parts:
 # `word/<local>N.xml` with the lowest number from 1 that no part has for a
 # part a document may have many of, `word/<local>.xml` for one it has one
@@ -521,30 +737,26 @@ run_content = |value| {
 	$content
 }
 
+hyperlink : Document.LinkTarget, List(Document.Inline) -> Document.Inline
+hyperlink = |target, content| {
+	styled = content.map(
+		|inline|
+			match inline {
+				Run(run) if run.properties.style == Unset =>
+					Run({ ..run, properties: { ..run.properties, style: Style("Hyperlink") } })
+				other => other
+			},
+	)
+	Hyperlink({
+		target,
+		preserved: [],
+		content: styled,
+	})
+}
+
 # A simple field of `code` whose result, until it is calculated, is 1.
 field : Str -> Document.Inline
 field = |code| SimpleField({ code, preserved: [], content: [Run({ properties: Document.no_run_properties, content: [Text("1")] })] })
-
-# Use one cell-writing loop for ordinary grids and grids exceeding I64.
-table_content : List(List(Document.Cell)), List(U64), U64, (List(U64), U64, U64 -> Document.Width) -> Document.Block
-table_content = |rows, widths, header_rows, width_for| {
-	var $content = List.with_capacity(rows.len())
-	var $index = 0.U64
-	for row in rows {
-		var $cells = List.with_capacity(row.len())
-		var $column = 0.U64
-		for one in row {
-			span = spans(one)
-			width = width_for(widths, $column, span)
-			$cells = List.append($cells, Cell({ properties: { ..one.properties, width }, content: one.content }))
-			$column = $column + span
-		}
-		row_properties = { header: if ($index < header_rows) On else Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }
-		$content = List.append($content, Row({ properties: row_properties, content: $cells }))
-		$index = $index + 1
-	}
-	Table({ properties: { style: Style("TableGrid"), width: Auto, borders: [], shading: Unset, preserved: [], change: [] }, grid: widths.map(|width| Column(width)), content: $content })
-}
 
 # Every span has an exact sum when the entire nonnegative grid fits.
 exact_width : List(U64), U64, U64 -> Document.Width
@@ -676,6 +888,38 @@ expect {
 	}
 }
 
+## Table defaults and cell overrides survive independently, and the
+## page break policy reaches every row.
+expect {
+	defaults = {
+		top: Twips(60),
+		start: Twips(90),
+		left: Twips(100),
+		bottom: Twips(80),
+		end: Twips(110),
+		right: Twips(120),
+	}
+	override = { ..Document.no_cell_margins, left: Nil, right: Twips(0) }
+	rows = [[Build.cell({ margins: override }, [])], [Build.cell({}, [])]]
+	document = built([Build.table({ cell_margins: defaults, cant_split: On }, rows)])?
+	match Docx.body(document) {
+		[Table(table), ..] => {
+			actual = Document.table_rows(table).map(
+				|row| {
+					policy: row.properties.cant_split,
+					edges: Document.row_cells(row).map(|cell| cell.properties.margins),
+				},
+			)
+			table.properties.cell_margins == defaults
+				and actual == [
+					{ policy: On, edges: [override] },
+					{ policy: On, edges: [Document.no_cell_margins] },
+				]
+		}
+		_ => Bool.False
+	}
+}
+
 ## A table has the Table Grid style, its grid's widths, its header rows,
 ## each cell as wide as the columns it spans, merges as given, and a
 ## paragraph ending every cell; without widths the columns share an A4
@@ -704,6 +948,143 @@ expect {
 			}
 		}
 
+		_ => Bool.False
+	}
+}
+
+## A caption keeps its pagination, spacing, indentation, rule and fill.
+expect {
+	spacing = {
+		before: Twips(120),
+		after: Twips(60),
+		line: Auto(300),
+	}
+	indentation = {
+		left: Twips(720),
+		right: Unset,
+		first_line: Hanging(360),
+	}
+	borders = [
+		{
+			edge: Bottom,
+			line: "single",
+			size: Eighths(8),
+			color: Auto,
+			space: Points(2),
+		},
+	]
+	shading = Shading({
+		pattern: "clear",
+		color: Auto,
+		fill: Rgb("D9E2F3"),
+	})
+	settings : Build.Paragraph
+	settings = {
+		keep_next: On,
+		keep_lines: On,
+		widow_control: Off,
+		spacing,
+		indentation,
+		borders,
+		shading,
+	}
+	content = [Build.text("Annual totals", {})]
+	read = built([Build.paragraph(settings, content)])?
+	expected = {
+		..Document.no_paragraph_properties,
+		keep_next: On,
+		keep_lines: On,
+		widow_control: Off,
+		spacing,
+		indentation,
+		borders,
+		shading,
+	}
+	Docx.body(read).first() == Ok(Paragraph({ properties: expected, content }))
+}
+
+## A table without a grid style and its cell keep distinct borders and fills.
+expect {
+	rule = {
+		edge: Top,
+		line: "double",
+		size: Eighths(12),
+		color: Auto,
+		space: Unset,
+	}
+	fill = {
+		pattern: "clear",
+		color: Auto,
+		fill: Rgb("D9E2F3"),
+	}
+	cell_rule = { ..rule, edge: Bottom }
+	cell_fill = { ..fill, fill: Rgb("123456") }
+	heading = Build.cell(
+		{
+			borders: [cell_rule],
+			shading: Shading(cell_fill),
+			vertical_align: Center,
+		},
+		[],
+	)
+	grid = Build.table(
+		{
+			style: Unset,
+			width: Fiftieths(5000),
+			borders: [rule],
+			shading: Shading(fill),
+		},
+		[[heading]],
+	)
+	read = built([grid])?
+	match Docx.body(read).first() {
+		Ok(Table(table)) => {
+			row = Document.table_rows(table).first()?
+			cell = Document.row_cells(row).first()?
+			actual = {
+				style: table.properties.style,
+				width: table.properties.width,
+				borders: table.properties.borders,
+				shading: table.properties.shading,
+				cell_borders: cell.properties.borders,
+				cell_shading: cell.properties.shading,
+				alignment: cell.properties.alignment,
+			}
+			actual == {
+				style: Unset,
+				width: Fiftieths(5000),
+				borders: [rule],
+				shading: Shading(fill),
+				cell_borders: [cell_rule],
+				cell_shading: Shading(cell_fill),
+				alignment: Center,
+			}
+		}
+		_ => Bool.False
+	}
+}
+
+## Internal links name the bookmarked range and style only unstyled runs.
+expect {
+	title = Build.text("Lease", {})
+	strong = Build.text("!", { style: Style("Strong") })
+	linked = Build.internal_link("terms", [Build.text("See lease", {}), strong])
+	read = built([
+		Build.paragraph({}, [linked]),
+		Build.paragraph({}, Build.bookmark("terms", [title])),
+	])?
+	expected = Hyperlink({
+		target: Internal("terms"),
+		preserved: [],
+		content: [Build.text("See lease", { style: Style("Hyperlink") }), strong],
+	})
+	match Docx.body(read) {
+		[Paragraph(source), Paragraph(destination), ..] =>
+			source.content == [expected] and destination.content == [
+				BookmarkStart("terms"),
+				title,
+				BookmarkEnd("terms"),
+			]
 		_ => Bool.False
 	}
 }
@@ -856,6 +1237,83 @@ expect {
 	}
 }
 
+## Each placement of one picture gets its own identifier and each part
+## that uses it has one relationship to the same unchanged bytes.
+expect {
+	created = Docx.new_document({})?
+	png = [0x89, 0x50, 0x4e, 0x47, 0, 255]
+	logo = Build.image(
+		created,
+		{
+			bytes: png,
+			format: Png,
+			width: 914400,
+			height: 457200,
+			name: "Logo",
+			description: "Red & blue",
+		},
+	)?
+	line = Build.paragraph({}, [logo.inline])
+	headed_doc = Build.header(logo.document, {}, [line])?
+	footed_doc = Build.footer(headed_doc, {}, [line])?
+	note = Build.footnote(footed_doc, [logo.inline])?
+	document = Build.append(note.document, [line, Build.paragraph({}, [logo.inline, note.reference])])
+	bytes = Docx.to_bytes(document)?
+	pkg = Opc.open(bytes, {})?
+	media = "/word/media/image1.png"
+	parts = ["/word/document.xml", "/word/footnotes.xml", "/word/header1.xml", "/word/footer1.xml"]
+	linked = parts.all(
+		|part| {
+			links = Opc.relationships(pkg, part) ?? []
+			links.keep_if(|rel| rel.kind.ends_with("/image")).map(|rel| rel.target) == [media]
+		},
+	)
+	xml = Str.from_utf8(Opc.part_bytes(pkg, "/word/document.xml")?)?
+	read = Docx.parse(bytes)?.document
+	ids = written_ids(bytes, { parts, local: "docPr" })
+	actual = {
+		linked,
+		ids,
+		description: xml.contains("descr=\"Red &amp; blue\""),
+		named: xml.contains("name=\"Logo\""),
+		sized: xml.contains("cx=\"914400\" cy=\"457200\""),
+		content_type: Opc.part(pkg, media)?.content_type,
+		bytes: Opc.part_bytes(pkg, media)?,
+		equivalent: Docx.equivalent(document, read),
+	}
+	actual == {
+		linked: Bool.True,
+		ids: ["1", "2", "3", "4", "5"],
+		description: Bool.True,
+		named: Bool.True,
+		sized: Bool.True,
+		content_type: "image/png",
+		bytes: png,
+		equivalent: Bool.True,
+	}
+}
+
+## Adding a JPEG to a read document leaves the first picture intact.
+expect {
+	created = Docx.new_document({})?
+	first = Build.image(created, { bytes: [1], format: Jpeg, width: 1, height: 1 })?
+	read = round_trip(Build.append(first.document, [Build.paragraph({}, [first.inline])]))?
+	second = Build.image(read, { bytes: [2], format: Jpeg, width: 2, height: 2 })?
+	document = Build.append(second.document, [Build.paragraph({}, [second.inline])])
+	pkg = Opc.open(Docx.to_bytes(document)?, {})?
+	Opc.part_bytes(pkg, "/word/media/image1.jpg")? == [1]
+		and Opc.part_bytes(pkg, "/word/media/image2.jpg")? == [2]
+		and Opc.part(pkg, "/word/media/image2.jpg")?.content_type == "image/jpeg"
+}
+
+## A visible image needs positive dimensions within DrawingML's range.
+expect {
+	created = Docx.new_document({})?
+	attach = |width| Build.image(created, { bytes: [], format: Png, width, height: 1 }).map_ok(|_| {})
+	attach(0) == Err(InvalidImageSize({ width: 0, height: 1 }))
+		and attach(27273042316901) == Err(InvalidImageSize({ width: 27273042316901, height: 1 }))
+}
+
 ## Bookmarks in the body, an even pages' header and a first page's footer
 ## take identifiers from the one space the whole document is written in, so
 ## no two parts give a bookmark the same number.
@@ -866,7 +1324,7 @@ expect {
 	even = Build.header(body, { kind: Even }, [marked("even")]) ? |_| Unbuilt
 	first = Build.footer(even, { kind: First }, [marked("first")]) ? |_| Unbuilt
 	bytes = Docx.to_bytes(first) ? |_| Unbuilt
-	ids = bookmark_ids(bytes, ["/word/document.xml", "/word/header1.xml", "/word/footer1.xml"])
+	ids = written_ids(bytes, { parts: ["/word/document.xml", "/word/header1.xml", "/word/footer1.xml"], local: "bookmarkStart" })
 	ids.len() == 3 and Set.from_list(ids).len() == 3
 }
 
@@ -936,17 +1394,16 @@ propertied = |{}| {
 	Ok({ read, refused: Build.properties(created, { created: Date("10 November") }).map_ok(|_| {}) })
 }
 
-# The identifiers of the bookmarks that start in the named parts of a
-# written package, in order.
-bookmark_ids : List(U8), List(Str) -> List(Str)
-bookmark_ids = |bytes, names|
+# The identifiers of the named elements in the given parts, in order.
+written_ids : List(U8), { parts : List(Str), local : Str } -> List(Str)
+written_ids = |bytes, { parts, local }|
 	match Opc.open(bytes, {}) {
 		Ok(opened) =>
-			names.fold(
+			parts.fold(
 				[],
 				|found, name|
 					match Opc.part_bytes(opened, name) {
-						Ok(content) => List.concat(found, starts(XmlTree.parse(content, {}) ?? Text("")))
+						Ok(content) => List.concat(found, ids_in(XmlTree.parse(content, {}) ?? Text(""), local))
 						Err(_) => found
 					},
 			)
@@ -954,12 +1411,12 @@ bookmark_ids = |bytes, names|
 		Err(_) => []
 	}
 
-starts : XmlTree.Node -> List(Str)
-starts = |node|
+ids_in : XmlTree.Node, Str -> List(Str)
+ids_in = |node, local|
 	match node {
 		Element(element) => {
-			own = if (element.name.local == "bookmarkStart") element.attributes.keep_if(|found| found.name.local == "id").map(|found| found.value) else []
-			element.children.fold(own, |found, child| List.concat(found, starts(child)))
+			own = if (element.name.local == local) element.attributes.keep_if(|found| found.name.local == "id").map(|found| found.value) else []
+			element.children.fold(own, |found, child| List.concat(found, ids_in(child, local)))
 		}
 
 		Text(_) => []

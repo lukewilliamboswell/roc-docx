@@ -60,17 +60,15 @@ in the manual.
 ## Develop
 
 Install [`blueprint`](https://lukewilliamboswell.github.io/roc-blueprint/getting-started.html)
-and put the latest Roc nightly on your `PATH` as `roc`. Then:
+and put the Roc compiler named by `PACKAGE_COMPILER` in
+[CI](.github/workflows/ci.yml) on your `PATH` as `roc`.
+See the [setup instructions](docs/contributing.adoc#set-up) for prerequisites.
 
 ```sh
-blueprint run check      # everything a pull request must pass
-blueprint tasks          # each check on its own, and the fixture and release tasks
+blueprint run check        # main checks, including schema validation
+blueprint run libreoffice  # compare documents with LibreOffice
+blueprint run docs         # build the manual and API reference
+blueprint tasks            # list all tasks
 ```
-
-The first run fetches and verifies the ECMA-376 schemas named in
-`conformance/ledger.json`. The schema oracle needs `xmllint` (libxml2) and
-`python3` on the machine; `pandoc` and the repository's fixed tooling are
-fetched by Blueprint. The LibreOffice lane finds `soffice` through `SOFFICE`
-or `PATH`.
 
 [Universal Permissive License](LICENSE)

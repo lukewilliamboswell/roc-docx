@@ -10,8 +10,8 @@ import zip.Zip
 ## building it costs what its content costs.
 ##
 ## A program of bytes describes a document chapter by chapter: headings,
-## paragraphs of formatted text, list items, tables, links, footnotes and
-## page number fields, the final section's page and the document's
+## paragraphs of formatted text, list items, tables, bookmarks, links,
+## pictures, footnotes and page number fields, the final section's page and the document's
 ## properties, and chapter ends, each a section break to a new page setup
 ## with a header and a footer of its own. Each chapter's footnotes are
 ## added by `Build.footnote`, its blocks made by the constructors and
@@ -199,6 +199,15 @@ built! = |program| {
 	created = Docx.new_document({}) ?? crash "the default document kit did not build"
 	var $document = Docx.set_different_odd_and_even(with_properties(created, 0), On) ?? crash "different odd and even pages were refused"
 	var $costs = List.with_capacity(16)
+	# The bytes are opaque. Reuse one image across every picture placement.
+	var $picture = NoImage
+	if program.any(|byte| byte % 16 == 10) {
+		measuring = Star.start_measure!("build-image")
+		added = Build.image($document, { bytes: program, format: if (program.len() % 2 == 0) Png else Jpeg, width: 914400, height: 457200 }) ?? crash "an image was refused"
+		$document = added.document
+		$picture = Attached(added.inline)
+		$costs = merged($costs, "build-image", 1, measuring.finish!())
+	}
 	var $footnotes = 0.U64
 	var $sections = 1.U64
 	var $number = 0.U64
@@ -220,7 +229,14 @@ built! = |program| {
 		var $noted = 0.U64
 		for byte in chapter.steps {
 			$number = $number + 1
-			reference = if (byte % 16 == 5) ($references.get($noted) ?? Build.page_number) else Build.page_number
+			reference = match byte % 16 {
+				5 => $references.get($noted) ?? crash "missing footnote"
+				10 => match $picture {
+					Attached(inline) => inline
+					NoImage => crash "missing image"
+				}
+				_ => Build.page_number
+			}
 			$noted = if (byte % 16 == 5) $noted + 1 else $noted
 			$blocks = List.append($blocks, step(byte % 16, byte // 16, $number, reference))
 		}
@@ -296,6 +312,16 @@ step = |kind, variant, number, reference| {
 		4 => Build.paragraph({}, [Build.text("The full figures are at ", {}), Build.link("https://example.org/figures/${number.to_str()}", [Build.text("the bakery's site", {})]), Build.text(".", {})])
 		5 => Build.paragraph({}, [Build.text(said, {}), reference])
 		6 => Build.paragraph({ page_break_before: if (variant % 2 == 0) On else Unset }, [Build.text("This is page ", {}), Build.page_number, Build.text(" of ", {}), Build.page_count, Build.text(".", {})])
+		10 => Build.paragraph({ keep_lines: On }, [reference])
+		11 => {
+			anchor = "figure${number.to_str()}"
+			Build.paragraph({ keep_next: On }, Build.bookmark(anchor, [Build.text("Figure", {})]).append(Build.internal_link(anchor, [Build.text(" above", {})])))
+		}
+		12 => {
+			inset = Twips(variant.to_i64() * 10)
+			cell = Build.cell({ margins: { ..Document.no_cell_margins, left: inset }, vertical_align: Center }, [Build.paragraph({}, [Build.text(said, {})])])
+			Build.table({ cell_margins: { ..Document.no_cell_margins, right: inset }, cant_split: On }, [[cell]])
+		}
 		_ => Build.paragraph({}, [Build.text(said, { size: HalfPoints(20 + 2 * variant.to_u32()), color: Rgb({ red: variant * 16, green: 64, blue: 32 }) })])
 	}
 }
@@ -321,6 +347,10 @@ page = |variant| {
 	margin = 720 + 180 * variant.to_u64()
 	{ size, orientation: if (variant // 3 % 2 == 0) Portrait else Landscape, top: margin, right: margin, bottom: margin, left: margin }
 }
+
+# Reuse the same image on both sides of a section break.
+illustrated : List(U8)
+illustrated = [10, 11, 7, 12, 10]
 
 # The short and long documents: three chapters, and forty-eight, many
 # pages of paragraphs and tables.
@@ -592,13 +622,14 @@ linear_memory_ceiling = |region, calls, size|
 	}
 
 # Exact ceilings: the allocations and reallocations of each region of each
-# declared example, measured on nightly-2026-11-10-f7d1f19 with roc-fuzz 0.6.0.
+# declared example. Writing includes encoding names with roc-parser 10.
 exact_ceilings : Input -> Try(List((Str, U64)), [NotDeclared])
 exact_ceilings = |input|
 	match input {
-		Program(program) if program == short_document => Ok([("build-footnote", 526), ("build-constructors", 1_440), ("build-append", 74), ("build-page-setup", 0), ("build-properties", 186), ("build-new-section", 0), ("build-header", 96), ("build-footer", 169), ("docx-to-bytes", 23_868)])
-		Program(program) if program == long_document => Ok([("build-footnote", 7_415), ("build-constructors", 23_040), ("build-append", 1_070), ("build-page-setup", 0), ("build-properties", 2_976), ("build-new-section", 0), ("build-header", 1_538), ("build-footer", 2_656), ("docx-to-bytes", 314_358)])
-		Gallery(Letter) => Ok([("build-constructors", 72), ("build-append", 1), ("docx-to-bytes", 4_572)])
+		Program(program) if program == illustrated => Ok([("build-image", 32), ("build-constructors", 23), ("build-append", 7), ("build-new-section", 0), ("build-header", 27), ("build-footer", 40), ("docx-to-bytes", 5_392)])
+		Program(program) if program == short_document => Ok([("build-footnote", 526), ("build-constructors", 1_440), ("build-append", 74), ("build-page-setup", 0), ("build-properties", 186), ("build-new-section", 0), ("build-header", 96), ("build-footer", 169), ("docx-to-bytes", 24_086)])
+		Program(program) if program == long_document => Ok([("build-footnote", 7_415), ("build-constructors", 23_040), ("build-append", 1_070), ("build-page-setup", 0), ("build-properties", 2_976), ("build-new-section", 0), ("build-header", 1_538), ("build-footer", 2_656), ("docx-to-bytes", 318_037)])
+		Gallery(Letter) => Ok([("build-constructors", 72), ("build-append", 1), ("docx-to-bytes", 4_631)])
 		Gallery(Agreement) => Ok([("build-constructors", 65), ("build-append", 1), ("docx-to-bytes", 6_231)])
 		Gallery(Minutes) => Ok([("build-constructors", 59), ("build-append", 1), ("docx-to-bytes", 5_532)])
 		Gallery(Report) => Ok([("build-properties", 65), ("build-constructors", 300), ("build-header", 50), ("build-footer", 44), ("build-footnote", 109), ("build-append", 1), ("build-new-section", 0), ("docx-to-bytes", 8_999)])
@@ -634,6 +665,7 @@ BuildDocumentTarget := [].{
 	target = Fuzz.target_with!({
 		name: "build-document",
 		examples: [
+			Fuzz.example({ name: "illustrated", revision: "1", make: || Program(illustrated) }),
 			Fuzz.example({ name: "short-document", revision: "1", make: || Program(short_document) }),
 			Fuzz.example({ name: "long-document", revision: "1", make: || Program(long_document) }),
 			Fuzz.example({ name: "letter", revision: "1", make: || Gallery(Letter) }),

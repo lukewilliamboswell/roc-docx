@@ -37,6 +37,20 @@ Opc :: [].{
 	## part name; an external target is kept as written.
 	Relationship : { id : Str, kind : Str, target : Str, mode : [Internal, External] }
 
+	## The first unused relationship identifier at or above the given number.
+	available_id : List(Relationship), U64 -> Str
+	available_id = |existing, start| {
+		is_taken = |number| {
+			candidate = "rId${number.to_str()}"
+			existing.any(|link| link.id == candidate)
+		}
+		var $number = start
+		while is_taken($number) {
+			$number = $number + 1
+		}
+		"rId${$number.to_str()}"
+	}
+
 	## How a part's bytes are stored in the archive: as they are, DEFLATE
 	## compressed, or with another method, named by its ZIP method number,
 	## that the package cannot inflate but can still copy.

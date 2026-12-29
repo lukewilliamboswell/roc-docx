@@ -1063,7 +1063,7 @@ resolve_table = |table, state| {
 	properties = match formatted.outcome {
 		Stays => table.properties
 		Accepted => { ..table.properties, change: [] }
-		Rejected(previous) => { style: previous.style, width: previous.width, borders: previous.borders, shading: previous.shading, preserved: previous.preserved, change: [] }
+		Rejected(previous) => { style: previous.style, cell_margins: previous.cell_margins, width: previous.width, borders: previous.borders, shading: previous.shading, preserved: previous.preserved, change: [] }
 	}
 	content = resolve_table_content(table.content, formatted.state)
 	resolved = { ..table, properties, content: content.content }
@@ -1086,7 +1086,7 @@ resolve_table_content = |items, state| {
 				properties = match formatted.outcome {
 					Stays => row.properties
 					Accepted => { ..row.properties, change: [] }
-					Rejected(previous) => { header: previous.header, grid_before: previous.grid_before, grid_after: previous.grid_after, preserved: previous.preserved, inserted: row.properties.inserted, deleted: row.properties.deleted, change: [] }
+					Rejected(previous) => { header: previous.header, cant_split: previous.cant_split, grid_before: previous.grid_before, grid_after: previous.grid_after, preserved: previous.preserved, inserted: row.properties.inserted, deleted: row.properties.deleted, change: [] }
 				}
 				gone = match state.action {
 					Accept => deleted.chosen
@@ -1130,7 +1130,7 @@ resolve_row_content = |items, state| {
 				before = match formatted.outcome {
 					Stays => cell.properties
 					Accepted => { ..cell.properties, change: [] }
-					Rejected(previous) => { width: previous.width, span: previous.span, merge: previous.merge, borders: previous.borders, shading: previous.shading, alignment: previous.alignment, preserved: previous.preserved, revision: cell.properties.revision, change: [] }
+					Rejected(previous) => { width: previous.width, margins: previous.margins, span: previous.span, merge: previous.merge, borders: previous.borders, shading: previous.shading, alignment: previous.alignment, preserved: previous.preserved, revision: cell.properties.revision, change: [] }
 				}
 				(properties, gone) = match (cell.properties.revision, state.action) {
 					(_, _) if !revised.chosen => (before, Bool.False)
@@ -1481,7 +1481,8 @@ edit_paragraph = |paragraph, state| {
 	} else {
 		line_feed($state)
 	}
-	breaks = $state.breaks.keep_if(|offset| offset >= entered.at and offset < $state.at).map(|offset| offset - entered.at)
+	limit = $state.at
+	breaks = $state.breaks.keep_if(|offset| offset >= entered.at and offset < limit).map(|offset| offset - entered.at)
 	blocks = if (breaks.is_empty()) [Paragraph({ properties, content: $content })] else broken({ properties, content: $content }, breaks, $state.mark, entered.phase)
 	{ blocks, state: { ..ended, joining: joins } }
 }
@@ -2107,7 +2108,7 @@ inserting = |blocks, change, ending, place| {
 					Restoring(last, before) if $place == last => restored_from(paragraph.properties, before, change)
 					_ => { ..paragraph.properties, mark: with_mark([], Insertion, change) }
 				}
-				$out = List.append($out, Paragraph({ properties, content: changed(paragraph.content, Insertion, change) }))
+				$out = List.append($out, Paragraph({ properties, content: tracked_content(paragraph.content, Insertion, change) }))
 				$place = $place + 1
 			}
 
@@ -2130,8 +2131,8 @@ inserting = |blocks, change, ending, place| {
 }
 
 # Content inside one change of this kind, or nothing.
-changed : List(Document.Inline), Document.RevisionKind, Document.Change -> List(Document.Inline)
-changed = |content, kind, change|
+tracked_content : List(Document.Inline), Document.RevisionKind, Document.Change -> List(Document.Inline)
+tracked_content = |content, kind, change|
 	if content.is_empty() {
 		[]
 	} else {
@@ -2144,7 +2145,7 @@ tracked_table : Document.Table, Document.RevisionKind, Document.Change -> Docume
 tracked_table = |table, kind, change| {
 	cell_block = |block|
 		match block {
-			Paragraph(paragraph) => Paragraph({ ..paragraph, content: if (kind == Insertion) changed(paragraph.content, Insertion, change) else deleted_content(paragraph.content, change) })
+			Paragraph(paragraph) => Paragraph({ ..paragraph, content: if (kind == Insertion) tracked_content(paragraph.content, Insertion, change) else deleted_content(paragraph.content, change) })
 			Table(inner) => Table(tracked_table(inner, kind, change))
 			_ => block
 		}
@@ -2291,7 +2292,7 @@ deleted_content = |content, change| {
 		}
 		match kept {
 			Ok(item) => {
-				$out = List.append(List.concat($out, changed($gone, Deletion, change)), item)
+				$out = List.append(List.concat($out, tracked_content($gone, Deletion, change)), item)
 				$gone = []
 			}
 
@@ -2300,7 +2301,7 @@ deleted_content = |content, change| {
 			}
 		}
 	}
-	List.concat($out, changed($gone, Deletion, change))
+	List.concat($out, tracked_content($gone, Deletion, change))
 }
 
 # Blocks removed untracked as accepting their tracked deletion removes them:

@@ -1172,7 +1172,8 @@ indexed = |tree| {
 	for element in entries(tree, wordprocessingml, "comments", "comment") {
 		$last = $last.insert(attribute(element, wordprocessingml, "id") ?? "", last_paragraph(element.children))
 	}
-	paragraphs = WmlRead.comment_ids(tree).map(|id| $last.get(id) ?? "")
+	last_by_id = $last
+	paragraphs = WmlRead.comment_ids(tree).map(|id| last_by_id.get(id) ?? "")
 	var $places = Dict.with_capacity(paragraphs.len())
 	var $place = 0.U64
 	for paragraph in paragraphs {
