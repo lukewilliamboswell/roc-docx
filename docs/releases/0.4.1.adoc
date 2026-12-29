@@ -34,5 +34,5 @@ tracked property changes.
 
 Release verification uses `nightly-2026-11-27-f79ae91`. The package uses
 roc-parser 10.0.0 and roc-zip 0.3.0-rc9, which includes roc-deflate
-0.6.0-rc6. These versions fix compilation errors on
+0.6.0-rc7. These versions fix compilation errors on
 `nightly-2026-12-28-23ebd0a`. The examples use basic-cli 0.29.0.
