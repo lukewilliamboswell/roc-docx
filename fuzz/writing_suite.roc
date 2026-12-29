@@ -1,8 +1,8 @@
 app [target] {
 	docx: "../package/main.roc",
 	parser: "https://github.com/lukewilliamboswell/roc-parser/releases/download/10.0.0/9aBn5scsUBbtojAT2c8n6wmHDuJCBMscWSL1JnbKfy4P.tar.zst",
-	star: platform "https://github.com/lukewilliamboswell/roc-star/releases/download/0.9.0-rc1/47WEERg4Tv2vSQ2YZhenqkxy2TEE38sJpfUkX1UgsRR8.tar.zst",
-	zip: "https://github.com/lukewilliamboswell/roc-zip/releases/download/0.3.0-rc8/GLL1VBiD7JmjFRvtdb1q7MuN5Qkfrs8NTxH3TEhs4hbo.tar.zst",
+	star: platform "https://github.com/lukewilliamboswell/roc-star/releases/download/0.9.0/H3eSzfPVYWLuu72sYBELu47Au5orUA34FBPBfeW88qaX.tar.zst",
+	zip: "https://github.com/lukewilliamboswell/roc-zip/releases/download/0.3.0-rc9/HSvRadQtSCw9YgMK1bszdkSPaYdSJsATzQrZNJD5o7HC.tar.zst",
 }
 
 import star.Fuzz

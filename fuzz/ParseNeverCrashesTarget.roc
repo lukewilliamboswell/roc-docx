@@ -241,7 +241,7 @@ small_of = |input|
 	}
 
 # Exact parsing and writing allocation ceilings measured on
-# nightly-2026-11-27-f79ae91 with roc-star 0.9.0-rc1 and roc-parser 10.0.0.
+# nightly-2026-11-27-f79ae91 with roc-star 0.9.0 and roc-parser 10.0.0.
 exact_ceiling : Input -> Try({ parse : U64, write : U64 }, [NotDeclared])
 exact_ceiling = |input|
 	match input {

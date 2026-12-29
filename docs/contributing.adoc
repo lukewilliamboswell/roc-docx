@@ -631,8 +631,9 @@ blueprint run playground-test   # Roc expects
 
 Run the playground through Blueprint. The wrapper uses `--replace-dep`
 to run the signals tool with the same basic-cli release as the rest of
-the repository. The tests and a browser
-smoke build run in `check`. The `playground` task builds the deployment files.
+the repository. The tests and a browser smoke build run in `check`.
+Both the smoke build and `playground` use `--no-prerender` because the app
+reads the browser URL at startup to open the requested sample and stage.
 The Signals tool supplies the runtime and worker matching its release,
 rewrites page URLs to hashed assets, and manages the compiler's supported
 optimization level. Serve `playground/dist/` at `/playground/` beside the
