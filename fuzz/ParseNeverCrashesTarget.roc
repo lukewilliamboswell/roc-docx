@@ -192,7 +192,7 @@ check_pair = |small, large, shares| {
 	if !within_share(small.parse, large.parse, further, shares.parse, 0) {
 		crash "parsing the large example cost more than the small one and its further bytes"
 	}
-	if shares.workspace > 0 and held(large.write) > 789_234 {
+	if shares.workspace > 0 and held(large.write) > 748_186 {
 		crash "writing the mixed-size Word report exceeded its measured peak"
 	}
 	if !within_share(small.write, large.write, further, shares.write, shares.workspace) {
@@ -216,24 +216,24 @@ held : Star.Stats -> U64
 held = |stats| stats.peak_live_bytes - stats.entry_live_bytes
 
 # The small example paired with a large one. Shares are the measured
-# marginal cost rounded up on nightly-2026-11-10-f7d1f19 with roc-fuzz 0.6.0.
+# marginal cost rounded up with roc-parser 10.0.0.
 # They account for the further archive and inflated bytes beyond the small
 # example's fixed package and compressor cost.
 small_of : Input -> Try({ small : List(U8), shares : { parse : Share, write : Share, workspace : U64 } }, [NotLarge])
 small_of = |input|
 	match input {
 		Generated(program) if program == large_program => {
-			parse = { allocations_per_kib: 204, requested_per_byte: 24, held_per_byte: 10 }
-			write = { allocations_per_kib: 141, requested_per_byte: 36, held_per_byte: 5 }
+			parse = { allocations_per_kib: 240, requested_per_byte: 25, held_per_byte: 10 }
+			write = { allocations_per_kib: 195, requested_per_byte: 36, held_per_byte: 5 }
 			Ok({ small: generated_package(small_program), shares: { parse, write, workspace: 0 } })
 		}
 
 		Fixture(index) if fixtures.get(index).map_ok(|fixture| fixture.name) == Ok("word-report") => {
-			parse = { allocations_per_kib: 101, requested_per_byte: 37, held_per_byte: 8 }
-			# roc-zip rc7 retains the short compressor when a member exceeds
+			parse = { allocations_per_kib: 92, requested_per_byte: 37, held_per_byte: 8 }
+			# roc-zip retains the short compressor when a member exceeds
 			# 16 KiB. Allow one fixed 256 KiB workspace alongside the long
 			# compressor. Preserve the growth rate and guard the absolute peak.
-			write = { allocations_per_kib: 101, requested_per_byte: 50, held_per_byte: 3 }
+			write = { allocations_per_kib: 144, requested_per_byte: 46, held_per_byte: 3 }
 			Ok({ small: generated_package(one_paragraph_program), shares: { parse, write, workspace: 262_144 } })
 		}
 
@@ -241,16 +241,15 @@ small_of = |input|
 	}
 
 # Exact parsing and writing allocation ceilings measured on
-# nightly-2026-11-10-f7d1f19 with roc-fuzz 0.6.0, roc-zip 0.3.0-rc1
-# and roc-parser 6.0.0-rc.1.
+# nightly-2026-11-27-f79ae91 with roc-star 0.9.0 and roc-parser 10.0.0.
 exact_ceiling : Input -> Try({ parse : U64, write : U64 }, [NotDeclared])
 exact_ceiling = |input|
 	match input {
-		Generated(program) if program == one_paragraph_program => Ok({ parse: 304, write: 408 })
-		Generated(program) if program == small_program => Ok({ parse: 594, write: 667 })
-		Generated(program) if program == large_program => Ok({ parse: 5_339, write: 3_926 })
-		Generated(program) if program == undeclared_program => Ok({ parse: 593, write: 781 })
-		Generated(program) if program == repaired_program => Ok({ parse: 764, write: 752 })
+		Generated(program) if program == one_paragraph_program => Ok({ parse: 311, write: 403 })
+		Generated(program) if program == small_program => Ok({ parse: 640, write: 675 })
+		Generated(program) if program == large_program => Ok({ parse: 6_225, write: 5_192 })
+		Generated(program) if program == undeclared_program => Ok({ parse: 638, write: 758 })
+		Generated(program) if program == repaired_program => Ok({ parse: 751, write: 773 })
 		Fixture(index) => fixtures.get(index).map_ok(|fixture| { parse: fixture.parse, write: fixture.write }).map_err(|_| NotDeclared)
 		_ => Err(NotDeclared)
 	}
@@ -289,10 +288,10 @@ program_unit = [7, 4, 3, 5, 1, 2, 6, 2, 0]
 # one table, and one from each of pandoc and LibreOffice.
 fixtures : List({ name : Str, bytes : List(U8), parse : U64, write : U64 })
 fixtures = [
-	{ name: "word-report", bytes: word_report, parse: 10_489, write: 9_532 },
-	{ name: "gdocs-resume", bytes: gdocs_resume, parse: 20_493, write: 17_885 },
-	{ name: "pandoc-basics", bytes: pandoc_basics, parse: 9_232, write: 8_460 },
-	{ name: "libreoffice-basics", bytes: libreoffice_basics, parse: 8_065, write: 7_636 },
+	{ name: "word-report", bytes: word_report, parse: 9_568, write: 14_910 },
+	{ name: "gdocs-resume", bytes: gdocs_resume, parse: 18_682, write: 21_274 },
+	{ name: "pandoc-basics", bytes: pandoc_basics, parse: 8_607, write: 14_133 },
+	{ name: "libreoffice-basics", bytes: libreoffice_basics, parse: 7_335, write: 11_743 },
 ]
 
 wordprocessingml : Str

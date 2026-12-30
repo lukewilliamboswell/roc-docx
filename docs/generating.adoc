@@ -52,10 +52,18 @@ holds the document, as `Build.page_setup` and `Build.new_section` change
 it, so a long document can be built a paragraph at a time: keep only the
 document each call returns.
 
-`Build.paragraph` sets a paragraph's `style`, the normal style by default, a
-heading's with `Heading(1)` to `Heading(6)` or any style by its identifier
-with `Style("ListParagraph")`; its `alignment`, `Left`, `Center`, `Right` or
-`Justified`; and whether it starts on a new page, `page_break_before: On`.
+`Build.paragraph` uses the normal style by default. Set `style` to
+`Heading(1)` through `Heading(6)` for a heading, or name a style by its
+identifier with `Style("ListParagraph")`. Choose `Left`, `Center`, `Right` or
+`Justified` for `alignment`. For `spacing` and `indentation`, start with the
+corresponding record in `Document.no_paragraph_properties` and replace the
+fields you need. A twip is a twentieth of a point.
+
+Use `keep_next: On` to keep a caption with its table, `keep_lines: On` to
+keep the whole paragraph on one page, or `widow_control: On` to avoid a
+single line at the top or bottom of a page. Use `page_break_before: On` to
+start a new page. Each switch also accepts `Off` to override a style or
+`Unset` to inherit its setting.
 
 `Build.text` makes a run of text. A tab in the text is a tab and a line feed
 a line break. Its options set `bold`, `italic`, `underline` and `strike`,
@@ -69,12 +77,23 @@ comes from the paragraph's style and the document's defaults.
 `list: Numbered` of the numbered one, at its `level` from 0, in the List
 Paragraph style; the lists are described below.
 
-`Build.link` makes a link to an address around its content; runs without a
-character style of their own take the Hyperlink style. The relationship
-that holds the address is added when the document is written.
+`Build.link` links to an address. To link within the document, give
+`Build.bookmark` a unique name and the inlines to mark, then pass the
+returned list to a paragraph. Give `Build.internal_link` the same name and
+the inlines to show as the link. Both kinds of link give the Hyperlink
+style to runs without a character style of their own. Only the external
+link needs an address relationship, which the writer adds.
 
-`Build.table` makes a table in the Table Grid style from rows of cells made
-by `Build.cell`. Its `widths` are its columns' in twips (1,440 to the inch),
+`Build.table` takes rows of cells made by `Build.cell`. Its `style` defaults
+to `Style("TableGrid")`. Use `style: Unset` for the document's default
+table style, borderless in a new document. Paragraphs, tables and cells
+all accept `borders`, a list of `Document.Border` values, and `shading`, a
+`Document.Shading` value. A cell's `vertical_align` can be `Top`, `Center`,
+`Bottom` or `Both`.
+
+The table's preferred `width` defaults to `Auto`. To request the full
+available width, use `Fiftieths(5000)` (100% in fiftieths of a percent).
+The `widths` are the columns' widths in twips (1,440 to the inch),
 and without them the columns share the width of an A4 page between one-inch
 margins; its first `header_rows` rows repeat at the top of each page it runs
 onto. A cell `span`s grid columns and takes their total as its preferred
@@ -83,6 +102,32 @@ width unset and keeps its span and the supplied grid widths. A cell with
 `merge: Restart` starts a vertical merge that the cells below it with
 `merge: Continue` join. A cell ends with a paragraph, so an empty one is given
 one.
+
+To leave space inside every cell, give `Build.table` a `cell_margins`
+record such as `{ ..Document.no_cell_margins, top: Twips(60), bottom: Twips(60) }`.
+Set `margins` on `Build.cell` to override individual edges. An edge left
+`Unset` inherits its width. Set `cant_split: On` on the table to keep
+each row on one page when it fits, or `Off` to allow page breaks within rows.
+
+== Inline images
+
+Give `Build.image` the encoded bytes of a PNG or JPEG and the size to show
+on the page. Here `png` is a `List(U8)` and the logo fills a one-inch square.
+
+[source,roc]
+----
+include::../tests/manual.roc[tag=image,indent=0]
+----
+
+Choose `Png` or `Jpeg` to match the bytes. The package stores them unchanged
+without decoding them. Give both dimensions in English Metric Units
+(914,400 per inch). A dimension outside 1 through 27,273,042,316,900
+returns `InvalidImageSize` with both dimensions. The optional `name` and
+`description` (alternative text) default to empty strings.
+
+Continue with `logo.document`, which holds the bytes. Place `logo.inline`
+in a paragraph in the body, a header, a footer or a footnote. Reusing that
+run shares the image bytes and gives each placement its own identifier.
 
 == Notes, headers and footers
 

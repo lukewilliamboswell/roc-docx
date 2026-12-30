@@ -121,17 +121,17 @@ open_memory_ceiling = |input_bytes, inflated_bytes| 16_384 + 32 * input_bytes + 
 read_memory_ceiling : U64 -> U64
 read_memory_ceiling = |part_bytes| 16_384 + part_bytes
 
-# Exact allocation ceilings measured on nightly-2026-11-10-f7d1f19
-# with roc-fuzz 0.6.0, roc-zip 0.3.0-rc1 and roc-parser 6.0.0-rc.1.
+# Opening the XML parts includes converting the nominal names
+# returned by roc-parser 10.
 # Other inputs use the linear bound.
 allocation_ceiling : [MinimalPackage, TruthfulBomb, LyingBomb, CompressiblePackage, LongPartName, Generated], U64 -> U64
 allocation_ceiling = |example, input_bytes|
 	match example {
-		MinimalPackage => 66
+		MinimalPackage => 68
 		TruthfulBomb => 3
 		LongPartName => 3
-		LyingBomb => 66
-		CompressiblePackage => 66
+		LyingBomb => 68
+		CompressiblePackage => 68
 		Generated => 16 + input_bytes
 	}
 

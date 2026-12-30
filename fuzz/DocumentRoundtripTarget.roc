@@ -164,16 +164,16 @@ concatenated = |document, options| {
 	Ok($out)
 }
 
-# Exact chunk-writing ceilings measured on nightly-2026-11-10-f7d1f19
-# with roc-fuzz 0.6.0. The declared bodies have 711 and 11,331 nodes.
+# Exact chunk-writing ceilings include the XML name conversions
+# for roc-parser 10. The declared bodies have 711 and 11,331 nodes.
 # Other generated bodies use the linear bound below; the memory bound
 # covers the document, current part, current chunk and compressor state.
 chunk_allocation_ceiling : List(U8), U64 -> U64
 chunk_allocation_ceiling = |program, nodes|
 	if program == small_program {
-		7_494
+		7_866
 	} else if program == large_program {
-		107_932
+		114_782
 	} else {
 		2_048 + 32 * nodes
 	}
@@ -399,8 +399,8 @@ table : U64, U64 -> Document.Table
 table = |variant, position| {
 	text = |label| Paragraph({ properties: Document.no_paragraph_properties, content: [plain([Text(label)])] })
 	cell = |properties, content| Cell({ properties, content })
-	plain_cell = { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }
-	inner = Table({ properties: { style: Unset, width: Auto, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(1000)], content: [Row({ properties: plain_row([]), content: [cell(plain_cell, [text("inner")])] })] })
+	plain_cell = { width: Unset, margins: Document.no_cell_margins, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }
+	inner = Table({ properties: { cell_margins: Document.no_cell_margins, style: Unset, width: Auto, borders: [], shading: Unset, preserved: [], change: [] }, grid: [Column(1000)], content: [Row({ properties: plain_row([]), content: [cell(plain_cell, [text("inner")])] })] })
 	nested = if (variant % 2 == 0) [inner, text("after")] else [text("c${position.to_str()}")]
 	first = cell({ ..plain_cell, width: Twips(2000), merge: Restart, alignment: Center, shading: Shading({ pattern: "pct25", color: Unset, fill: Auto }) }, nested)
 	second = cell({ ..plain_cell, width: Fiftieths(2500), span: Columns(2), borders: [{ edge: Top, line: "double", size: Unset, space: Unset, color: Unset }, { edge: DiagonalDown, line: "nil", size: Unset, space: Unset, color: Unset }] }, [text("b"), Section(section(variant))])
@@ -409,7 +409,7 @@ table = |variant, position| {
 		Row({ properties: { ..plain_row([]), header: On, grid_after: Columns(1) }, content: [first, second] }),
 		Row({ properties: { ..plain_row([]), header: Off, grid_before: Columns(1) }, content: [below] }),
 	]
-	{ properties: { style: Style("Grid"), width: Fiftieths(5000), borders: [{ edge: Top, line: "single", size: Eighths(8), space: Points(0), color: Auto }, { edge: InsideVertical, line: "nil", size: Unset, space: Unset, color: Unset }], shading: Unset, preserved: [], change: [] }, grid: [Column(2000), Column(1000), Column(1500)], content: rows }
+	{ properties: { cell_margins: Document.no_cell_margins, style: Style("Grid"), width: Fiftieths(5000), borders: [{ edge: Top, line: "single", size: Eighths(8), space: Points(0), color: Auto }, { edge: InsideVertical, line: "nil", size: Unset, space: Unset, color: Unset }], shading: Unset, preserved: [], change: [] }, grid: [Column(2000), Column(1000), Column(1500)], content: rows }
 }
 
 section : U64 -> Document.Section
@@ -432,7 +432,7 @@ section_of = |variant, change|
 	}
 
 plain_row : change -> Document.RowPropertiesOf(change)
-plain_row = |change| { header: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change }
+plain_row = |change| { header: Unset, cant_split: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change }
 
 stamp : Document.Timestamp
 stamp = { written: "2026-05-07T09:00:00Z", utc_seconds: 1778144400 }
@@ -454,8 +454,8 @@ mark = |variant| {
 tracked_table : U64 -> Document.Table
 tracked_table = |variant| {
 	by = { author: "Ada", date: Unset, preserved: [] }
-	plain_cell = |change| { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change }
-	plain_table = |change| { style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change }
+	plain_cell = |change| { width: Unset, margins: Document.no_cell_margins, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change }
+	plain_table = |change| { cell_margins: Document.no_cell_margins, style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change }
 	revision = pick([Inserted(by), Deleted(by), Merged({ author: "Ada", date: Unset, preserved: [], merge: Continue, previous: Restart }), Unset], variant, Unset)
 	cell = Cell({ properties: { ..plain_cell([{ author: "Lin", date: Unset, preserved: [], previous: { ..plain_cell(Unset), width: Twips(1000) } }]), revision }, content: [Paragraph({ properties: Document.no_paragraph_properties, content: [plain([Text("tracked")])] })] })
 	row_properties = {

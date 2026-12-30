@@ -1775,6 +1775,26 @@ expect {
 		and Docx.equivalent(Docx.parse(smallest)?.document, Docx.parse(whole)?.document)
 }
 
+## A new binary part writes in chunks alongside an archived picture.
+## Names compare without regard to case, even when a part is removed.
+expect {
+	original = Docx.parse(illustrated([1])?)?.document
+	attached = Document.with_new_binary_part(
+		original,
+		{
+			stem: "/word/media/IMAGE",
+			extension: "PNG",
+			content_type: "image/png",
+			bytes: [2],
+		},
+	)
+	bytes = concatenated(Docx.to_chunks(attached.document, {})?)
+	attached.name == "/word/media/IMAGE2.PNG"
+		and bytes == Docx.to_bytes(attached.document)?
+		and Docx.equivalent(attached.document, Docx.parse(bytes)?.document)
+		and Docx.equivalent(original, Document.without_part(attached.document, "/word/media/image2.png"))
+}
+
 ## Writing fails before the first chunk, with the error writing whole gives:
 ## a built part without a tree has no bytes.
 expect {
@@ -2200,9 +2220,9 @@ expect {
 	morgan = Tracked({ author: "Morgan", date: Date("2026-11-10T09:00:00Z") })
 	heading = Paragraph({ properties: { ..Document.no_paragraph_properties, style: Style("Heading1") }, content: [Run({ properties: Document.no_run_properties, content: [Text("new")] })] })
 	table = Table({
-		properties: { style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] },
+		properties: { cell_margins: Document.no_cell_margins, style: Unset, width: Unset, borders: [], shading: Unset, preserved: [], change: [] },
 		grid: [Column(1000)],
-		content: [Row({ properties: { header: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }, content: [Cell({ properties: { width: Unset, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: [Paragraph({ properties: Document.no_paragraph_properties, content: [Run({ properties: Document.no_run_properties, content: [Text("t")] })] })] })] })],
+		content: [Row({ properties: { header: Unset, cant_split: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }, content: [Cell({ properties: { width: Unset, margins: Document.no_cell_margins, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: [] }, content: [Paragraph({ properties: Document.no_paragraph_properties, content: [Run({ properties: Document.no_run_properties, content: [Text("t")] })] })] })] })],
 	})
 	first = Docx.insert_blocks(parsed.document, 0, [table, heading], morgan)?
 	ending = Docx.insert_blocks(parsed.document, 10, [heading], morgan)?

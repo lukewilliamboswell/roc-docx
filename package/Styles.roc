@@ -356,8 +356,8 @@ is_element = |node, local|
 		Text(_) => Bool.False
 	}
 
-on : Element, Str -> Bool
-on = |element, local|
+is_enabled : Element, Str -> Bool
+is_enabled = |element, local|
 	match value_of(element, local) {
 		Ok(value) => value == "1" or value == "true" or value == "on"
 		Err(NotFound) => Bool.False
@@ -418,8 +418,8 @@ style_of = |element| {
 			Ok(link) => Linked(link)
 			Err(NotFound) => NoLink
 		},
-		usage: if (on(element, "default")) KindDefault else Ordinary,
-		origin: if (on(element, "customStyle")) Custom else BuiltIn,
+		usage: if (is_enabled(element, "default")) KindDefault else Ordinary,
+		origin: if (is_enabled(element, "customStyle")) Custom else BuiltIn,
 		paragraph: WmlRead.paragraph_properties(properties("pPr")),
 		run: WmlRead.run_properties(properties("rPr")),
 		preserved: element.children.keep_if(

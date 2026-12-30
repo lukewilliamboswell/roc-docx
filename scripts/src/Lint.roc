@@ -78,14 +78,15 @@ Lint :: [].{
 			[]
 		}
 
-	## One release URL per dependency, everywhere it is named.
+	## Use one URL per dependency in the working tree. Each release note
+	## records the dependency versions used for that release.
 	consistent_urls : List(Source) -> List(Violation)
 	consistent_urls = |sources| {
 		mentions = sources.fold([], |found, source| if (is_this_module(source)) found else List.concat(found, release_urls(source)))
 		mentions.fold(
 			[],
 			|found, mention| {
-				first = mentions.find_first(|other| other.dependency == mention.dependency) ?? mention
+				first = mentions.find_first(|other| other.dependency == mention.dependency and pin_scope(other.path) == pin_scope(mention.path)) ?? mention
 				if first.url == mention.url {
 					found
 				} else {
@@ -527,13 +528,28 @@ matching_lines = |source, select, message|
 		},
 	)
 
-# Every GitHub release URL in a source, keyed by its owner/repo.
+pin_scope : Str -> Str
+pin_scope = |path| if (path.starts_with("docs/releases/") and path.ends_with(".adoc")) path else ""
+
+# In `--replace-dep "old" "new"` the first URL identifies the dependency
+# to replace. Only the second URL selects a release.
+selected_release = |line|
+	match line.split_first("--replace-dep \"") {
+		Ok({ before, after }) if !before.contains("https://github.com/") =>
+			match after.split_first("\" \"https://github.com/") {
+				Ok(replacement) => "https://github.com/${replacement.after}"
+				Err(_) => line
+			}
+		_ => line
+	}
+
+# Every selected GitHub release URL, keyed by its owner/repo.
 release_urls : Lint.Source -> List({ dependency : Str, url : Str, path : Str, line : U64 })
 release_urls = |source|
 	source.text.split_on("\n").fold_with_index(
 		[],
 		|found, line, index|
-			match line.split_first("https://github.com/") {
+			match selected_release(line).split_first("https://github.com/") {
 				Ok({ before: _, after }) =>
 					match after.split_first("/releases/download/") {
 						Ok({ before: dependency, after: rest }) => {
@@ -588,6 +604,30 @@ expect {
 	Lint.consistent_urls(sources).map(|violation| "${violation.path}: ${violation.message}") == [
 		"fuzz/t/main.roc: niclas-ahden/roc-zip is also pinned as https://github.com/niclas-ahden/roc-zip/releases/download/0.2.2/A.tar.zst in package/main.roc",
 	]
+}
+
+## An override must select the same release as the application header.
+expect {
+	old = "https://github.com/roc-lang/basic-cli/releases/download/1/A.tar.zst"
+	current = "https://github.com/roc-lang/basic-cli/releases/download/2/B.tar.zst"
+	application = { path: "application.roc", text: current }
+	override = |from, to| { path: "run.roc", text: "roc run --replace-dep \"${from}\" \"${to}\"" }
+	Lint.consistent_urls([application, override(old, current)]).is_empty()
+		and Lint.consistent_urls([application, override(current, old)]).len() == 1
+}
+
+## Historical examples keep their original pins. Two URLs in the same
+## release note still conflict, as do a current example and manual chapter.
+expect {
+	old = "https://github.com/roc-lang/basic-cli/releases/download/1/A.tar.zst"
+	current = "https://github.com/roc-lang/basic-cli/releases/download/2/B.tar.zst"
+	sources = [
+		{ path: "docs/releases/1.adoc", text: old },
+		{ path: "docs/releases/2.adoc", text: "${current}\n${old}" },
+		{ path: "examples/a/main.roc", text: current },
+		{ path: "docs/examples.adoc", text: old },
+	]
+	Lint.consistent_urls(sources).map(|v| (v.path, v.line)) == [("docs/releases/2.adoc", 2), ("docs/examples.adoc", 1)]
 }
 
 ## Package code never crashes, but a comment may say so.

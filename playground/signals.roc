@@ -1,4 +1,4 @@
-# signals.roc, from roc-signals 0.6.0: create, serve, build and test a
+# signals.roc, from roc-signals 0.9.0: create, serve, build and test a
 # roc-signals app. Keep it beside the app's main.roc and run it with Roc:
 #
 #     roc signals.roc init my-app    create an app in my-app/
@@ -9,8 +9,8 @@
 # To move to another release, download that release's signals.roc over
 # this one and change the platform in main.roc to match.
 app [main!] {
-	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
-	signals: "https://github.com/lukewilliamboswell/roc-signals/releases/download/0.6.0/signals-421MTKPAaTD4fDJijaKVkbyJYj7f2Xa3vPAQLpdwK8fj.tar.zst",
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
+	signals: "https://github.com/lukewilliamboswell/roc-signals/releases/download/0.9.0/signals-DpDg8usfzDsoq3T9nhUhrUAp1BH4LXRcWX3j9EPHW5CV.tar.zst",
 }
 
 import signals.Signals

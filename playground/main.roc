@@ -1,6 +1,6 @@
 app [main] {
 	docx: "../package/main.roc",
-	pf: platform "https://github.com/lukewilliamboswell/roc-signals/releases/download/0.6.0/3kWiwEo2KWAQTrPidpkPTMNGCY6AX7qup9K6tJVYMhB9.tar.zst",
+	pf: platform "https://github.com/lukewilliamboswell/roc-signals/releases/download/0.9.0/JAu7BjP134pU5oHivjg6HEc46wFFS5arKE5fKeGAi9xJ.tar.zst",
 }
 
 import pf.Engine

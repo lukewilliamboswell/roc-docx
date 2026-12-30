@@ -4,9 +4,9 @@
 ## A document is its package and the namespaced XML tree of each of its XML
 ## parts. Reading parses every XML part and drops the editor state the
 ## architecture's fidelity rules name, with a diagnostic; writing renders each
-## tree in the canonical form of [XmlTree.render] and copies every other part
-## exactly as its archive stored it. A document therefore holds the archive's
-## bytes and the trees of its XML parts, and while it is read or written, one
+## tree in the canonical form of [XmlTree.render], compresses new binary
+## parts and copies the others exactly as the archive stored them. A document
+## holds that archive, new bytes and XML trees, and while read or written, one
 ## part's bytes beyond them.
 ##
 ## The body's model, [Document.Block] and what it holds, is read from the
@@ -26,7 +26,7 @@ import Mce
 import Opc
 import XmlTree
 
-Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.Node), body : [Whole, Blocks({ part : Str, body : Body })], notes : List({ part : Str, notes : List(Note) }) }.{
+Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.Node), binaries : Dict(Str, List(U8)), body : [Whole, Blocks({ part : Str, body : Body })], notes : List({ part : Str, notes : List(Note) }) }.{
 
 	## A block of the body, in reading order: a paragraph; a table; the end
 	## of a section, with the section's properties, after the paragraph whose
@@ -406,12 +406,20 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 
 	## A table's properties as the table states them, without what its style
 	## contributes: the identifier of its table style in the document's
-	## styles, its preferred width, its borders and its shading. Every other
+	## styles, preferred width, borders, shading and cell margins. Every other
 	## property element is kept as it was read, in order, and so is a
 	## property element whose attributes the model cannot hold. Under
 	## tracking, `change` is a tracked change of these properties with the
 	## properties as they were before it.
-	TablePropertiesOf(change) : { style : [Unset, Style(Str)], width : Width, borders : List(Border), shading : Shading, preserved : List(XmlTree.Node), change : change }
+	TablePropertiesOf(change) : {
+		style : [Unset, Style(Str)],
+		width : Width,
+		borders : List(Border),
+		shading : Shading,
+		cell_margins : CellMargins,
+		preserved : List(XmlTree.Node),
+		change : change,
+	}
 
 	## A table's properties as they stand, with the tracked change of them, if
 	## there is one, as [Document.ParagraphProperties] holds a paragraph's.
@@ -444,15 +452,16 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 	Row : { properties : RowProperties, content : List(RowContent) }
 
 	## A row's properties: whether it is a header row, repeated at the top of
-	## each page the table spans, and how many grid columns come before its
-	## first cell and after its last. Every other property element is kept as
-	## it was read, in order.
+	## each page the table spans, whether to keep the row on one page, and
+	## how many grid columns come before its first cell and after its last.
+	## Every other property element is kept as it was read, in order.
 	##
 	## Under tracking, `inserted` and `deleted` say whether the row was
 	## inserted or deleted, and `change` is a tracked change of these
 	## properties with the properties as they were before it.
 	RowPropertiesOf(change) : {
-		header : [Unset, On, Off],
+		header : OnOff,
+		cant_split : OnOff,
 		grid_before : [Unset, Columns(U64)],
 		grid_after : [Unset, Columns(U64)],
 		preserved : List(XmlTree.Node),
@@ -488,7 +497,7 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 
 	## A cell's properties: its preferred width, how many grid columns it
 	## spans, whether it starts or continues a vertical merge with the cell
-	## above, its borders, its shading and the vertical alignment of its
+	## above, its borders, shading, margins and the vertical alignment of its
 	## content. Every other property element is kept as it was read, in
 	## order, and so is a property element whose attributes the model cannot
 	## hold.
@@ -503,6 +512,7 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 		merge : [Unset, Restart, Continue],
 		borders : List(Border),
 		shading : Shading,
+		margins : CellMargins,
 		alignment : [Unset, Top, Center, Bottom, Both],
 		preserved : List(XmlTree.Node),
 		revision : [Unset, Inserted(Change), Deleted(Change), Merged(CellMerge)],
@@ -519,6 +529,29 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 	## merge above or restarting it, or `Unset` where the document does not
 	## say.
 	CellMerge : { author : Str, date : [Unset, Date(Timestamp)], preserved : List(XmlTree.Attribute), merge : [Unset, Restart, Continue], previous : [Unset, Restart, Continue] }
+
+	## Space between the edges of a cell and its content. A table gives
+	## defaults and each cell can override them. Keep the physical edges
+	## and their writing-direction counterparts distinct on a round trip.
+	CellMargins : {
+		top : Width,
+		start : Width,
+		left : Width,
+		bottom : Width,
+		end : Width,
+		right : Width,
+	}
+
+	## No direct cell margins. Override just the edges the caller sets.
+	no_cell_margins : CellMargins
+	no_cell_margins = {
+		top: Unset,
+		start: Unset,
+		left: Unset,
+		bottom: Unset,
+		end: Unset,
+		right: Unset,
+	}
 
 	## A preferred width: automatic, zero, in twips, or a share of the
 	## available width in fiftieths of a per cent.
@@ -812,13 +845,13 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 	## document changes nothing.
 	with_part : Document, Str, XmlTree.Node, List(Opc.Relationship) -> Document
 	with_part = |document, name, tree, relationships| {
-		{ pkg, graph, trees, body: held, notes: models } = document
+		{ pkg, binaries, graph, trees, body: held, notes: models } = document
 		if !trees.contains(name) {
-			return { pkg, graph, trees, body: held, notes: models }
+			return { pkg, binaries, graph, trees, body: held, notes: models }
 		}
 		holds_body = graph.relationships.any(|rel| rel.kind == Opc.officedocument_relationship and rel.mode == Internal and Str.caseless_ascii_equals(rel.target, name))
 		next_body = if (holds_body) Whole else held
-		{ pkg, graph: { relationships: graph.relationships, parts: related_by(graph.parts, name, |_| relationships) }, trees: trees.insert(name, tree), body: next_body, notes: models.drop_if(|model| model.part == name) }
+		{ pkg, binaries, graph: { relationships: graph.relationships, parts: related_by(graph.parts, name, |_| relationships) }, trees: trees.insert(name, tree), body: next_body, notes: models.drop_if(|model| model.part == name) }
 	}
 
 	## An XML part as reading left it: its name, its tree, and the
@@ -866,22 +899,28 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 			return preferred
 		}
 		stem = preferred.drop_suffix(".xml")
-		var $suffixes = Set.with_capacity(4)
-		for part in document.graph.parts {
-			match part.name.drop_prefix_caseless_ascii(stem) {
-				Ok(suffix) => {
-					$suffixes = $suffixes.insert(suffix.with_ascii_lowercased())
-				}
-				Err(_) => {}
-			}
+		numbered_name(document, { stem, first: 2, extension: "xml" })
+	}
+
+	## Attach bytes under a fresh numbered name, e.g. `/word/media/image1.png`
+	## for stem `/word/media/image` and extension `png`. The referring part
+	## creates the relationship when written, so several parts can share it.
+	with_new_binary_part : Document, { stem : Str, extension : Str, content_type : Str, bytes : List(U8) } -> { document : Document, name : Str }
+	with_new_binary_part = |document, new| {
+		name = numbered_name(document, { stem: new.stem, first: 1, extension: new.extension })
+		{ pkg, binaries, graph, trees, body: held_body, notes: models } = document
+		parts = graph.parts.append({ name, content_type: new.content_type, relationships: [] })
+		{
+			name,
+			document: {
+				pkg,
+				graph: { ..graph, parts },
+				trees,
+				binaries: binaries.insert(name, new.bytes),
+				body: held_body,
+				notes: models,
+			},
 		}
-		var $number = 2.U64
-		var $suffix = "2.xml"
-		while $suffixes.contains($suffix) {
-			$number = $number + 1
-			$suffix = "${$number.to_str()}.xml"
-		}
-		"${stem}${$suffix}"
 	}
 
 	## The document with a new XML part: `name`, of `content_type`, holding
@@ -893,22 +932,19 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 	## written from its tree, as [Document.to_bytes] writes every XML part.
 	with_new_part : Document, { source : Str, kind : Str, name : Str, content_type : Str }, XmlTree.Node -> Document
 	with_new_part = |document, new, tree| {
-		{ pkg, graph, trees, body: held_body, notes: models } = document
+		{ pkg, binaries, graph, trees, body: held_body, notes: models } = document
 		name_bytes = new.name.count_utf8_bytes()
 		if graph.parts.any(|part| part.name.count_utf8_bytes() == name_bytes and Str.caseless_ascii_equals(part.name, new.name)) or (new.source != "/" and !graph.parts.any(|part| part.name == new.source)) {
-			return { pkg, graph, trees, body: held_body, notes: models }
+			return { pkg, binaries, graph, trees, body: held_body, notes: models }
 		}
 		related_from = |relationships| {
-			var $number = 1.U64
-			while relationships.any(|existing| existing.id == "rId${$number.to_str()}") {
-				$number = $number + 1
-			}
-			List.append(relationships, { id: "rId${$number.to_str()}", kind: new.kind, target: new.name, mode: Internal })
+			id = Opc.available_id(relationships, 1)
+			List.append(relationships, { id, kind: new.kind, target: new.name, mode: Internal })
 		}
 		parts = if (new.source == "/") graph.parts else related_by(graph.parts, new.source, related_from)
 		added = List.append(parts, { name: new.name, content_type: new.content_type, relationships: [] })
 		package_relationships = if (new.source == "/") related_from(graph.relationships) else graph.relationships
-		{ pkg, graph: { relationships: package_relationships, parts: added }, trees: trees.insert(new.name, tree), body: held_body, notes: models }
+		{ pkg, binaries, graph: { relationships: package_relationships, parts: added }, trees: trees.insert(new.name, tree), body: held_body, notes: models }
 	}
 
 	## The document with `blocks` as the body of its main document part,
@@ -918,7 +954,7 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 	with_body : Document, List(Block) -> Document
 	with_body = |document, blocks|
 		match Document.related(document, "/", Opc.officedocument_relationship) {
-			Ok(main) => { pkg: document.pkg, graph: document.graph, trees: document.trees, body: Blocks({ part: main.name, body: { blocks, diagnostics: [] } }), notes: document.notes }
+			Ok(main) => { pkg: document.pkg, binaries: document.binaries, graph: document.graph, trees: document.trees, body: Blocks({ part: main.name, body: { blocks, diagnostics: [] } }), notes: document.notes }
 			Err(NotFound) => document
 		}
 
@@ -929,10 +965,10 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 	## whose main document part's tree holds its body is returned as it is.
 	map_body : Document, (List(Block) -> List(Block)) -> Document
 	map_body = |document, change| {
-		{ pkg, graph, trees, body: held_body, notes: models } = document
+		{ pkg, binaries, graph, trees, body: held_body, notes: models } = document
 		match held_body {
-			Blocks({ part, body: read }) => { pkg, graph, trees, body: Blocks({ part, body: { blocks: change(read.blocks), diagnostics: [] } }), notes: models }
-			Whole => { pkg, graph, trees, body: Whole, notes: models }
+			Blocks({ part, body: read }) => { pkg, binaries, graph, trees, body: Blocks({ part, body: { blocks: change(read.blocks), diagnostics: [] } }), notes: models }
+			Whole => { pkg, binaries, graph, trees, body: Whole, notes: models }
 		}
 	}
 
@@ -955,10 +991,10 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 	## nothing.
 	with_notes : Document, Str, List(Note) -> Document
 	with_notes = |document, name, held| {
-		{ pkg, graph, trees, body: held_body, notes: models } = document
+		{ pkg, binaries, graph, trees, body: held_body, notes: models } = document
 		match trees.get(name) {
-			Ok(tree) => { pkg, graph, trees: trees.insert(name, notes_shell(tree)), body: held_body, notes: List.append(models.drop_if(|other| other.part == name), { part: name, notes: held }) }
-			Err(_) => { pkg, graph, trees, body: held_body, notes: models }
+			Ok(tree) => { pkg, binaries, graph, trees: trees.insert(name, notes_shell(tree)), body: held_body, notes: List.append(models.drop_if(|other| other.part == name), { part: name, notes: held }) }
+			Err(_) => { pkg, binaries, graph, trees, body: held_body, notes: models }
 		}
 	}
 
@@ -969,8 +1005,8 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 	## part whose tree holds its notes is returned as it is.
 	map_notes : Document, Str, (List(Note) -> List(Note)) -> Document
 	map_notes = |document, name, change| {
-		{ pkg, graph, trees, body: held_body, notes: models } = document
-		{ pkg, graph, trees, body: held_body, notes: held_by(models, name, change) }
+		{ pkg, binaries, graph, trees, body: held_body, notes: models } = document
+		{ pkg, binaries, graph, trees, body: held_body, notes: held_by(models, name, change) }
 	}
 
 	## A document built rather than read: the parts and relationships of
@@ -986,7 +1022,7 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 			Ok(main) => Blocks({ part: main.target, body: { blocks, diagnostics: [] } })
 			Err(_) => Whole
 		}
-		{ pkg: Opc.empty, graph, trees, body: built_body, notes: [] }
+		{ pkg: Opc.empty, binaries: Dict.empty(), graph, trees, body: built_body, notes: [] }
 	}
 
 	## Every XML part of the document, in the order of its part graph.
@@ -1073,7 +1109,7 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 				$diagnostics = List.concat($diagnostics, read.diagnostics)
 			}
 		}
-		Ok({ document: { pkg, graph, trees: $trees, body: Whole, notes: [] }, diagnostics: $diagnostics })
+		Ok({ document: { pkg, binaries: Dict.empty(), graph, trees: $trees, body: Whole, notes: [] }, diagnostics: $diagnostics })
 	}
 
 	## A main document's body as the model: its blocks in reading order, and
@@ -1130,10 +1166,10 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 				}
 			}
 		}
-		reader = reader_for({ pkg, graph, trees: $trees, body: Whole, notes: [] }, { name: main.name, relationships: main.relationships })
+		reader = reader_for({ pkg, binaries: Dict.empty(), graph, trees: $trees, body: Whole, notes: [] }, { name: main.name, relationships: main.relationships })
 		read = read_body(Opc.part_bytes(pkg, main.name)?, limits, reader) ? |problem| XmlPartUnreadable({ part: main.name, problem })
 		diagnostics = List.join([$before, dropped_diagnostics(main.name, read.dropped), $after])
-		Ok({ document: { pkg, graph, trees: $trees.insert(main.name, read.shell), body: Blocks({ part: main.name, body: read.body }), notes: [] }, diagnostics })
+		Ok({ document: { pkg, binaries: Dict.empty(), graph, trees: $trees.insert(main.name, read.shell), body: Blocks({ part: main.name, body: read.body }), notes: [] }, diagnostics })
 	}
 
 	## The main document's body as [Document.from_package_with_body] read it,
@@ -1196,6 +1232,7 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 					_ = rendered(name, tree)?
 				}
 
+				Err(_) if document.binaries.contains(name) => {}
 				Err(_) => Opc.copyable(document.pkg, name)?
 			}
 		}
@@ -1240,7 +1277,7 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 			Blocks(read) if read.part == removed => Whole
 			other => other
 		}
-		{ pkg: document.pkg, graph: { relationships: kept(document.graph.relationships), parts: $parts }, trees: document.trees.remove(removed), body: kept_body, notes: document.notes.drop_if(|held| held.part == removed) }
+		{ pkg: document.pkg, binaries: document.binaries.remove(removed), graph: { relationships: kept(document.graph.relationships), parts: $parts }, trees: document.trees.remove(removed), body: kept_body, notes: document.notes.drop_if(|held| held.part == removed) }
 	}
 
 	## Two documents are equivalent when they have the same package
@@ -1264,7 +1301,7 @@ Document :: { pkg : Opc.Package, graph : Opc.Graph, trees : Dict(Str, XmlTree.No
 				Ok(counterpart) =>
 					counterpart == part and match (one.trees.get(part.name), other.trees.get(part.name)) {
 						(Ok(tree), Ok(other_tree)) => Document.equivalent_xml(tree, other_tree)
-						(Err(_), Err(_)) => same_content(one.pkg, other.pkg, part.name)
+						(Err(_), Err(_)) => same_content(one, { other, name: part.name })
 						_ => Bool.False
 					}
 
@@ -1316,7 +1353,11 @@ step = |current| {
 			Ok(name) => {
 				content = match document.trees.get(name) {
 					Ok(tree) => Bytes(rendered(name, tree)?)
-					Err(_) => Copied(document.pkg)
+					Err(_) =>
+						match document.binaries.get(name) {
+							Ok(bytes) => Bytes(bytes)
+							Err(_) => Copied(document.pkg)
+						}
 				}
 				added = Opc.add(writer, content)?
 				Ok(Emit(added.chunk, { writer: added.writer, document, pending, next: next + 1, finished: Bool.False }))
@@ -1335,15 +1376,42 @@ step = |current| {
 rendered : Str, XmlTree.Node -> Try(List(U8), [XmlPartUnwritable({ part : Str, problem : XmlTree.WriteError })])
 rendered = |name, tree| Ok(XmlTree.render(Mce.declare_extensions(tree)) ? |problem| XmlPartUnwritable({ part: name, problem }))
 
-# The content a part holds, read from each package: the same when both
-# inflate to the same bytes, or, when either cannot be inflated, when both
-# are stored identically.
-same_content : Opc.Package, Opc.Package, Str -> Bool
-same_content = |one, other, name|
-	match (Opc.part_bytes(one, name), Opc.part_bytes(other, name)) {
-		(Ok(bytes), Ok(other_bytes)) => bytes == other_bytes
-		_ => Opc.stored(one, name) == Opc.stored(other, name)
+# Compare new bytes directly with a part read from the archive. If neither
+# copy can be inflated, compare the original stored representations.
+same_content : Document, { other : Document, name : Str } -> Bool
+same_content = |one, { other, name }| {
+	content = |document| match document.binaries.get(name) {
+		Ok(bytes) => Ok(bytes)
+		Err(_) => Opc.part_bytes(document.pkg, name)
 	}
+	match (content(one), content(other)) {
+		(Ok(bytes), Ok(other_bytes)) => bytes == other_bytes
+		(Err(_), Err(_)) => Opc.stored(one.pkg, name) == Opc.stored(other.pkg, name)
+		_ => Bool.False
+	}
+}
+
+# Gather occupied suffixes once so a long run of consecutive numbers
+# takes one pass over the graph.
+numbered_name : Document, { stem : Str, first : U64, extension : Str } -> Str
+numbered_name = |document, options| {
+	var $suffixes = Set.with_capacity(4)
+	for part in document.graph.parts {
+		match part.name.drop_prefix_caseless_ascii(options.stem) {
+			Ok(suffix) => {
+				$suffixes = $suffixes.insert(suffix.with_ascii_lowercased())
+			}
+			Err(_) => {}
+		}
+	}
+	var $number = options.first
+	var $suffix = "${$number.to_str()}.${options.extension}"
+	while $suffixes.contains($suffix.with_ascii_lowercased()) {
+		$number = $number + 1
+		$suffix = "${$number.to_str()}.${options.extension}"
+	}
+	"${options.stem}${$suffix}"
+}
 
 # An inline's text, as [Document.paragraph_text] defines it, appended as UTF-8.
 inline_text_bytes : List(U8), Document.Inline -> List(U8)

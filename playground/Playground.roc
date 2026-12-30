@@ -177,7 +177,7 @@ Playground := [].{
 			"app",
 			[
 				Engine.element("now-clock", [Engine.on("change", st.set_value(|s, now| { ..s, now, letter: { ..s.letter, created: now } }))], []),
-				Engine.watch(v.map(Playground.fragment), |f| [Engine.command(Replace(f))], st.on_result(|s, _, _| s)),
+				Engine.watch(v.map(Playground.fragment), |f| [Engine.command(Engine.replace(f))], st.on_result(|s, _, _| s)),
 				Playground.top_bar(st),
 				Engine.switch(
 					v.map(|s| s.mode),

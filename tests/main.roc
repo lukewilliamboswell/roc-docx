@@ -1,5 +1,5 @@
 app [main!] {
-	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
+	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
 	docx: "../package/main.roc",
 }
 
@@ -505,12 +505,24 @@ every_builder : () -> Try(Document, Str)
 every_builder = || {
 	created = Docx.new_document({}) ? |problem| "the kit refuses its properties: ${Str.inspect(problem)}"
 	described = Build.properties(created, { title: Text("Tenancy notice"), subject: Text("Rent"), creator: Text("Ada Reviewer"), created: Date(stamp.written), modified: Date(stamp.written) }) ? |problem| "the properties are refused: ${Str.inspect(problem)}"
-	headed = Build.header(described, {}, [Build.paragraph({ alignment: Right }, [Build.text("Tenancy notice", { italic: On })])]) ? |problem| "the header does not write: ${Str.inspect(problem)}"
+	# A self-authored 1×1 RGB PNG, one unfiltered blue pixel (24, 72, 128).
+	logo = Build.image(
+		described,
+		{
+			bytes: [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 144, 240, 104, 0, 0, 1, 92, 0, 225, 6, 151, 251, 76, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130],
+			format: Png,
+			width: 152400,
+			height: 152400,
+			name: "Mark",
+			description: "Blue square",
+		},
+	) ? |problem| "the logo does not fit: ${Str.inspect(problem)}"
+	headed = Build.header(logo.document, {}, [Build.paragraph({ alignment: Right }, [logo.inline, Build.text("Tenancy notice", { italic: On })])]) ? |problem| "the header does not write: ${Str.inspect(problem)}"
 	footed = Build.footer(headed, {}, [Build.paragraph({ alignment: Center }, [Build.text("Page ", {}), Build.page_number, Build.text(" of ", {}), Build.page_count])]) ? |problem| "the footer does not write: ${Str.inspect(problem)}"
 	noted = Build.footnote(footed, [Build.text("As agreed on signing.", {})]) ? |problem| "the footnote does not write: ${Str.inspect(problem)}"
 	cell = |text, options| Build.cell(options, [Build.paragraph({}, [Build.text(text, {})])])
 	content = [
-		Build.paragraph({ style: Heading(1) }, [Build.text("Tenancy notice", {})]),
+		Build.paragraph({ style: Heading(1), keep_next: On, spacing: { ..Document.no_paragraph_properties.spacing, after: Twips(120) } }, [Build.text("Tenancy notice", {})]),
 		Build.paragraph(
 			{ alignment: Justified },
 			[
@@ -523,17 +535,26 @@ every_builder = || {
 				noted.reference,
 				Build.text(". See ", {}),
 				Build.link("https://example.org/tenancy", [Build.text("the terms", {})]),
+				Build.text(" and ", {}),
+				Build.internal_link("rent", [Build.text("payment schedule", {})]),
 				Build.text(".", {}),
 			],
 		),
-		Build.list_item({}, [Build.text("Rent\tmonthly", {})]),
+		Build.list_item({}, Build.bookmark("rent", [Build.text("Rent\tmonthly", {})])),
 		Build.list_item({ level: 1 }, [Build.text("By transfer", {})]),
 		Build.list_item({ list: Numbered }, [Build.text("Give notice", {})]),
 		Build.list_item({ list: Numbered }, [Build.text("Return the keys", {})]),
 		Build.table(
-			{ widths: [3000, 3000, 3026], header_rows: 1 },
+			{
+				widths: [3000, 3000, 3026],
+				header_rows: 1,
+				cant_split: On,
+				cell_margins: { ..Document.no_cell_margins, top: Twips(60), bottom: Twips(60) },
+				width: Twips(9026),
+				shading: Shading({ pattern: "clear", color: Auto, fill: Rgb("D9E2F3") }),
+			},
 			[
-				[cell("Item", {}), cell("Due", { span: 2 })],
+				[cell("Item", {}), cell("Due", { span: 2, vertical_align: Center, margins: { ..Document.no_cell_margins, left: Twips(180) } })],
 				[cell("Rent", { merge: Restart }), cell("Monthly", {}), cell("1000", {})],
 				[cell("", { merge: Continue }), cell("Yearly", {}), cell("12000", {})],
 			],
@@ -794,15 +815,15 @@ every_revision = {
 	formatted = Run({ properties: { ..Document.no_run_properties, bold: On, change: [changed("Dee", { ..Document.run_properties_with(Unset), italic: On })] }, content: [Text("Reformatted run.")] })
 	centred = { ..plain, alignment: Aligned(Center), change: [changed("Dee", { ..Document.paragraph_properties_with(Unset), alignment: Aligned(Left) })] }
 	cell_of = |properties, words| Cell({ properties, content: [paragraph(plain, [text(words)])] })
-	cell_with = |tracked| { width: Twips(3000), span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: tracked }
+	cell_with = |tracked| { width: Twips(3000), margins: Document.no_cell_margins, span: Unset, merge: Unset, borders: [], shading: Unset, alignment: Unset, preserved: [], revision: Unset, change: tracked }
 	plain_cell = cell_with([])
-	plain_row = { header: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }
+	plain_row = { header: Unset, cant_split: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: [] }
 	wide = { ..plain_cell, width: Twips(9000), span: Columns(3) }
 	rows = [
 		Row({ properties: { ..plain_row, inserted: Tracked(by("Eve")) }, content: [cell_of(wide, "Inserted row.")] }),
 		Row({ properties: { ..plain_row, deleted: Tracked(by("Eve")) }, content: [cell_of(wide, "Deleted row.")] }),
 		Row({
-			properties: { ..plain_row, header: Off, change: [changed("Eve", { header: On, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: Unset })] },
+			properties: { ..plain_row, header: Off, change: [changed("Eve", { header: On, cant_split: Unset, grid_before: Unset, grid_after: Unset, preserved: [], inserted: Unset, deleted: Unset, change: Unset })] },
 			content: [
 				cell_of({ ..plain_cell, change: [changed("Eve", { ..cell_with(Unset), width: Twips(2000) })] }, "Reformatted cell."),
 				cell_of(plain_cell, "Above."),
@@ -818,7 +839,7 @@ every_revision = {
 			],
 		}),
 	]
-	table = Table({ properties: { style: Unset, width: Twips(9000), borders: [], shading: Unset, preserved: [], change: [changed("Eve", { style: Unset, width: Auto, borders: [], shading: Unset, preserved: [], change: Unset })] }, grid: [Column(3000), Column(3000), Column(3000)], content: rows })
+	table = Table({ properties: { cell_margins: Document.no_cell_margins, style: Unset, width: Twips(9000), borders: [], shading: Unset, preserved: [], change: [changed("Eve", { cell_margins: Document.no_cell_margins, style: Unset, width: Auto, borders: [], shading: Unset, preserved: [], change: Unset })] }, grid: [Column(3000), Column(3000), Column(3000)], content: rows })
 	letter = Size({ width: 12240, height: 15840, orientation: Portrait })
 	section = Section({ start: Unset, page_size: Size({ width: 11906, height: 16838, orientation: Portrait }), margins: Unset, columns: Unset, page_numbers: Unset, title_page: Unset, headers: [], footers: [], preserved: [], change: [changed("Fay", { start: Unset, page_size: letter, margins: Unset, columns: Unset, page_numbers: Unset, title_page: Unset, headers: [], footers: [], preserved: [], change: Unset })] })
 	[

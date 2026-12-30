@@ -2,7 +2,7 @@ import star.Fuzz
 import star.Star
 import docx.Build
 import docx.Docx
-import parser.XmlNs
+import parser.Xml
 import zip.Zip
 import "../tests/fixtures/gdocs/resume.docx" as gdocs_resume : List(U8)
 import "../tests/fixtures/libreoffice/basics.docx" as libreoffice_basics : List(U8)
@@ -389,10 +389,10 @@ cross_check = |main, links, named| {
 	Ok({})
 }
 
-parse : List(U8), Str -> Try(XmlNs.Node, Str)
+parse : List(U8), Str -> Try(Xml.Namespaced.Node, Str)
 parse = |bytes, name| {
 	text = Str.from_utf8(bytes) ? |_| "${name} is not UTF-8"
-	match XmlNs.parse_str(text) {
+	match Xml.Namespaced.parse_str(text, {}) {
 		Ok(document) => Ok(document.root)
 		Err(_) => Err("${name} is not namespace-well-formed XML")
 	}
@@ -400,7 +400,7 @@ parse = |bytes, name| {
 
 ContentTypes : { defaults : Dict(Str, Str), overrides : Dict(Str, Str) }
 
-content_types_of : XmlNs.Node -> Try(ContentTypes, Str)
+content_types_of : Xml.Namespaced.Node -> Try(ContentTypes, Str)
 content_types_of = |root| {
 	var $defaults = Dict.with_capacity(4)
 	for node in root.children_named(Uri(content_types_namespace), "Default") {
@@ -440,7 +440,7 @@ source_of = |name| {
 	Ok(source)
 }
 
-links_of : XmlNs.Node, Str -> Try(List(Link), Str)
+links_of : Xml.Namespaced.Node, Str -> Try(List(Link), Str)
 links_of = |root, name| {
 	var $links = List.with_capacity(8)
 	for node in root.children_named(Uri(package_relationships), "Relationship") {
@@ -475,12 +475,12 @@ lower : Str -> Str
 lower = |text| Str.from_utf8(text.to_utf8().map(|byte| if (byte >= 'A' and byte <= 'Z') byte + 32 else byte)) ?? text
 
 # One element of a walk with its parent's local name.
-Visit : { node : XmlNs.Node, parent : Str }
+Visit : { node : Xml.Namespaced.Node, parent : Str }
 
 # Every element of a part: its relationship attributes name relationships
 # of the part, its required attributes are present, and the part's
 # identifiers are unique and its ranges balanced.
-walk : XmlNs.Node, Str, List(Str) -> Try(Names, Str)
+walk : Xml.Namespaced.Node, Str, List(Str) -> Try(Names, Str)
 walk = |root, part, link_ids| {
 	var $names = no_names
 	var $pending = [{ node: root, parent: "" }]
